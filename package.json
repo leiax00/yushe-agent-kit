@@ -1,6 +1,6 @@
 {
   "name": "@leiax00/yushe-agent-kit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "One-command install of skills, rules & plugins for AI coding agents (DSH, Claude Code, ...)",
   "type": "module",
   "license": "MIT",
@@ -17,7 +17,8 @@
     "./src/dsh/cordis/components.patch.yml",
     "./src/dsh/cordis/presets/yx-backend.patch.yml",
     "./src/dsh/cordis/presets/yx-frontend.patch.yml",
-    "./src/dsh/cordis/presets/yx-docs.patch.yml"
+    "./src/dsh/cordis/presets/yx-docs.patch.yml",
+    "./src/dsh/cordis/presets/yx.patch.yml"
   ] } },
   "bin": {
     "yushe-agent-kit": "dist/bin/yak.js",
