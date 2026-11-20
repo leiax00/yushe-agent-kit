@@ -10,6 +10,7 @@
 - `yx-release` skill：发版流程（semver 版本决策与版本策略判定、发版记录迁移、tag 与渠道发布；版本落位分技术栈参考 npm/Maven/Python/Go，发布形态覆盖发库与微服务服务级部署）
 - kit 整体插件：一个 npm 包通过两个子路径组件提供 DSH 插件，skills provider（rank 600，项目/用户级同名可覆盖）+ 双层 rules 注入；Plugin Manager 分别显示为 **Yushe Agent Kit Skills** 与 **Yushe Agent Kit Rules** 并独立开关
 - Claude Code 插件市场通道：本仓库即单插件市场（`.claude-plugin/{plugin,marketplace}.json`，`skills` 指向 `.agents/skills/`），`claude plugin install yushe-agent-kit@yushe-agent-kit` 一步装全套 skills；rules 不走该通道（插件组件无 rules 形态），仍由 yak CLI 提供；发版时同步 bump `plugin.json` 版本
+- DSH 领域智能体预设（`src/dsh/cordis/presets/`，一文件一预设）：`yx-backend` / `yx-frontend` / `yx-docs` 三个 `@deepseek-ai/dsh-agent-preset` 声明，persona 引导加载对应 yx- 技能 + 官方插件基座；技能与规则仍经 Host 级组件行提供，预设内不重复挂 provider；新开会话可选、可设默认，也可被子智能体（`allowedAgentPresets`）、squad 成员与任务板卡片引用
 
 ## Changed
 - git-workflow 规则新增合入方式约定：单笔或少量简单提交快进合并（`--ff-only`），多提交且各提交有意义时保留 merge 节点；wrapup 收尾参考同步
@@ -19,3 +20,4 @@
 - git 分支模型改为"任务分支沙箱"：门禁后移至合入前、允许 checkpoint 提交、同机并行用 worktree 隔离、提交授权分两级
 - 安装模型：DSH 收敛为整体插件单一通道（`install dsh` = 确保插件已装）；CLI 支持 `install <target> <path>` 项目级整体落位；Claude Code 用户级软链 + 项目级相对软链双模式
 - rules 注入引擎（scan/engine/render/frontmatter/glob）并入包内 `src/plugin/rules-engine/`，`yushe-user-rules` 独立插件退役（`.agents/dsh/` 目录移除）
+- DSH 侧目录重组：`src/plugin/` 更名 `src/dsh/`，Cordis 声明收拢至 `src/dsh/cordis/`（`components.patch.yml` 组件行 + `presets/` 预设文件），`dsh.bundle.patch` 改为文件数组引用；package.json 入口与 files 同步指向 `dist/dsh` 与 `src/dsh/`
