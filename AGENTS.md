@@ -10,7 +10,7 @@
 
 - `.agents/skills/<name>/SKILL.md` — skill 入口，纯路由：适用范围、按任务加载的参考表、跨 skill 协作关系；不堆正文。
 - `.agents/rules/*.md` — 协作规则（Claude Code rules 语义，可选 YAML frontmatter 门控：`alwaysApply`/`paths`）：由宿主机制注入、不依赖模型判断的强制约定；与 skills 的分工是"rules 机制注入、skills 模型按任务加载"。
-- `.agents/<target>/` — 各 CLI 工具的专属资源（`dsh/`、`claude/`、`opencode/` …，随内容建立）：凡依赖特定工具机制的进对应 target 目录；工具无关的留在顶层 `rules/`、`skills/`。安装器按 target 目录映射到各工具。当前为空——DSH 侧能力（skills provider、rules 注入）已并入包根插件（`src/plugin/`），不再依赖 target 目录。
+- `.agents/<target>/` — 各 CLI 工具的专属资源（`dsh/`、`claude/`、`opencode/` …，随内容建立）：凡依赖特定工具机制的进对应 target 目录；工具无关的留在顶层 `rules/`、`skills/`。安装器按 target 目录映射到各工具。当前为空——DSH 侧能力（skills provider、rules 注入、agent preset 声明）已并入包根插件（`src/dsh/`），不再依赖 target 目录。
 - `docs/` — 本仓库自身文档（单服务形态，遵循 `yx-docs` 布局）：`usage/`、`tech/`、`standards/`、`releases/`、`glossary.md`、`AUTHORING.md`。
 - `.agents/notes/` — 决策记录（`{生命周期}/{class}/yyyy-mm-dd-主题.md`，规范见 `yx-docs` skill 的 notes 参考）。
 - `.agents/skills/<name>/references/` — 正文细则，按主题拆文件；每行路由条目只对应一个主题。

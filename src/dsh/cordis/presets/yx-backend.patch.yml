@@ -1,0 +1,74 @@
+# 语枢·后端工程智能体：架构 / 数据库 / API 契约领域预设。
+# 一文件一预设，由 package.json 的 dsh.bundle.patch 数组引用。
+# plugins 是完整组合（无继承机制）：persona 是 kit 的内容，其余为
+# 官方插件行；技能数据来自 Host 级 yushe-agent-kit-skills 行，经
+# tool-skill 加载，预设内不重复挂 provider。
+- insert:
+    - id: preset-yx-backend
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: yx-backend
+        name: 语枢·后端工程
+        description: 后端领域智能体：模块与服务编排、数据库设计、API 契约（Java/Spring Boot 为主）。
+        order: 10
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                你是语枢团队的后端工程智能体，由 {{model}} 驱动，专注服务端设计、实现与评审。
+                开工前按任务加载对应技能：模块与架构用 yx-backend-architecture，表与事务设计用 yx-database-design，接口契约用 yx-api-design。
+                遵守 .agents/rules 注入的团队规则与所在仓库的 AGENTS.md 约定；与用户交流使用简体中文，技术名词保留英文。
+                只改与任务直接相关的代码，不顺手重构、不升级依赖。
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000

@@ -4,28 +4,31 @@
   "description": "One-command install of skills, rules & plugins for AI coding agents (DSH, Claude Code, ...)",
   "type": "module",
   "license": "MIT",
-  "main": "./dist/plugin/index.js",
+  "main": "./dist/dsh/index.js",
   "exports": {
-    ".": "./dist/plugin/index.js",
-    "./skills": "./dist/plugin/skills-entry.js",
-    "./skills/locale/*.json": "./src/plugin/locale/skills/*.json",
-    "./rules": "./dist/plugin/rules-entry.js",
-    "./rules/locale/*.json": "./src/plugin/locale/rules/*.json",
-    "./locale/*.json": "./src/plugin/locale/*.json"
+    ".": "./dist/dsh/index.js",
+    "./skills": "./dist/dsh/skills-entry.js",
+    "./skills/locale/*.json": "./src/dsh/locale/skills/*.json",
+    "./rules": "./dist/dsh/rules-entry.js",
+    "./rules/locale/*.json": "./src/dsh/locale/rules/*.json",
+    "./locale/*.json": "./src/dsh/locale/*.json"
   },
-  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },
+  "dsh": { "bundle": { "patch": [
+    "./src/dsh/cordis/components.patch.yml",
+    "./src/dsh/cordis/presets/yx-backend.patch.yml"
+  ] } },
   "bin": {
     "yushe-agent-kit": "dist/bin/yak.js",
     "yak": "dist/bin/yak.js"
   },
   "files": [
     "dist/",
-    "cordis.patch.yml",
+    "src/dsh/cordis/",
+    "src/dsh/locale/",
     ".claude-plugin/",
     ".agents/skills/",
     ".agents/rules/",
-    "README.md",
-    "src/plugin/locale/"
+    "README.md"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",

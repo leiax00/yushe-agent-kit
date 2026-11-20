@@ -6,7 +6,7 @@
 
 | 通道 | 命令 | 内容位置 | 适合 |
 |---|---|---|---|
-| DSH 整体插件 | `dsh plugin add @leiax00/yushe-agent-kit` | 包内（`dist/plugin` 读包内 `.agents/`） | DSH 用户一步装齐、随包升级 |
+| DSH 整体插件 | `dsh plugin add @leiax00/yushe-agent-kit` | 包内（`dist/dsh` 读包内 `.agents/`） | DSH 用户一步装齐、随包升级 |
 | Claude Code 插件市场 | `claude plugin install yushe-agent-kit@yushe-agent-kit` | 插件副本（市场刷新随发版更新） | 只要 skills 的 Claude Code 用户 |
 | yak CLI | `npx @leiax00/yushe-agent-kit install <target>` | 按目标工具映射 | Claude Code（含 rules）、项目级落位 |
 
@@ -28,7 +28,7 @@ dsh plugin add @leiax00/yushe-agent-kit    # 发布后；开发期 dsh plugin ad
 
 1. 用 `add` 子命令，MUST NOT 用 `install` 或尾部跟路径参数——注册 bundle 的 reconcile 只在"本次新增的依赖"上生效，依赖已存在时 `add` 也不会补注册，需先 `remove` 再 `add`；
 2. 注册后**新开会话**才装载（已开的会话保留启动时的插件状态）；关闭组件行则对应能力移除，新会话即失效；
-3. 历史 `yushe-user-rules` 插件与 rules 组件行勿同开（项目规则会被注入两遍）；该插件已并入本包（`src/plugin/rules-engine/`），不再单独存在；
+3. 历史 `yushe-user-rules` 插件与 rules 组件行勿同开（项目规则会被注入两遍）；该插件已并入本包（`src/dsh/rules-engine/`），不再单独存在；
 4. 旧版 CLI 装过的用户级 skills 软链（`~/.dsh/skills/yx-*`）会覆盖插件同名 skill，doctor 会告警建议删除。
 
 ## Claude Code：插件市场（仅 skills）
@@ -72,7 +72,7 @@ npx @leiax00/yushe-agent-kit list               # 资源与映射清单
 ```bash
 npm install
 npm run dev -- install dsh    # tsx 直跑源码
-npm run build && node dist/bin/yak.js …   # 构建产物（dist/plugin 是插件入口，构建后 link 安装生效）
+npm run build && node dist/bin/yak.js …   # 构建产物（dist/dsh 是插件入口，构建后 link 安装生效）
 ```
 
 ## 未支持的目标

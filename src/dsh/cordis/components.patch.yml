@@ -2,6 +2,11 @@
 # The skills row registers the SkillProvider only; the rules row registers
 # the two-layer rules injection only. Disable either row in Plugin Manager
 # without affecting the other.
+#
+# Domain agent presets (`preset-yx-*`) live in cordis/presets/*.patch.yml
+# and are wired in through the dsh.bundle.patch array in package.json; each
+# preset composes persona + official tool rows only, while skills and rules
+# keep flowing from the two Host rows here.
 - insert:
     - id: yushe-agent-kit-skills
       name: '@leiax00/yushe-agent-kit/skills'
