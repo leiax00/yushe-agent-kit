@@ -15,7 +15,9 @@
   },
   "dsh": { "bundle": { "patch": [
     "./src/dsh/cordis/components.patch.yml",
-    "./src/dsh/cordis/presets/yx-backend.patch.yml"
+    "./src/dsh/cordis/presets/yx-backend.patch.yml",
+    "./src/dsh/cordis/presets/yx-frontend.patch.yml",
+    "./src/dsh/cordis/presets/yx-docs.patch.yml"
   ] } },
   "bin": {
     "yushe-agent-kit": "dist/bin/yak.js",
