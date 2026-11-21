@@ -105,6 +105,9 @@
                   toolName: subagent
                   modelSelection: true
                   modelDiscovery: true
+                  agentOptions:
+                    provider: zai-coding-cn
+                    model: glm-5.3
                   allowedAgentPresets:
                     - yx-backend
                     - yx-frontend
