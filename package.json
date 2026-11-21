@@ -1,6 +1,6 @@
 {
   "name": "@leiax00/yushe-agent-kit",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "One-command install of skills, rules & plugins for AI coding agents (DSH, Claude Code, ...)",
   "type": "module",
   "license": "MIT",
@@ -10,16 +10,15 @@
     "./skills": "./dist/dsh/skills-entry.js",
     "./skills/locale/*.json": "./src/dsh/locale/skills/*.json",
     "./rules": "./dist/dsh/rules-entry.js",
+    "./presets": "./dist/dsh/presets-entry.js",
     "./rules/locale/*.json": "./src/dsh/locale/rules/*.json",
     "./locale/*.json": "./src/dsh/locale/*.json"
   },
-  "dsh": { "bundle": { "patch": [
-    "./src/dsh/cordis/components.patch.yml",
-    "./src/dsh/cordis/presets/yx-backend.patch.yml",
-    "./src/dsh/cordis/presets/yx-frontend.patch.yml",
-    "./src/dsh/cordis/presets/yx-docs.patch.yml",
-    "./src/dsh/cordis/presets/yx.patch.yml"
-  ] } },
+  "dsh": {
+    "bundle": {
+      "patch": "./src/dsh/cordis/components.patch.yml"
+    }
+  },
   "bin": {
     "yushe-agent-kit": "dist/bin/yak.js",
     "yak": "dist/bin/yak.js"
@@ -39,6 +38,7 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
+    "@deepseek-ai/schemastery": "^3.19.0",
     "commander": "^14.0.0"
   },
   "devDependencies": {

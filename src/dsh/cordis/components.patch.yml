@@ -1,14 +1,13 @@
-# Whole-kit bundle layer: one package, two independently toggleable rows.
+# Whole-kit bundle layer: three independently toggleable rows.
 # The skills row registers the SkillProvider only; the rules row registers
-# the two-layer rules injection only. Disable either row in Plugin Manager
-# without affecting the other.
-#
-# Domain agent presets (`preset-yx-*`) live in cordis/presets/*.patch.yml
-# and are wired in through the dsh.bundle.patch array in package.json; each
-# preset composes persona + official tool rows only, while skills and rules
-# keep flowing from the two Host rows here.
+# the two-layer rules injection only; the presets row declares the whole yx
+# agent-preset family (lead + domains) with its Config owning the per-domain
+# model routes. Preset definitions are built in code (src/dsh/presets-*),
+# not in YAML patch files.
 - insert:
     - id: yushe-agent-kit-skills
       name: '@leiax00/yushe-agent-kit/skills'
     - id: yushe-agent-kit-rules
       name: '@leiax00/yushe-agent-kit/rules'
+    - id: yushe-agent-kit-presets
+      name: '@leiax00/yushe-agent-kit/presets'
