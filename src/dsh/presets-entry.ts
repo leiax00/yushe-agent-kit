@@ -34,6 +34,12 @@ const DEFAULT_CONFIG = {
   ],
 } satisfies PresetsConfigInput
 
+/** Temporary diagnostics to /tmp (remove once the row behaves). */
+import { appendFileSync } from 'node:fs'
+function diag(message: string): void {
+  try { appendFileSync('/tmp/yak-presets-diag.log', `${new Date().toISOString()} ${message}\n`) } catch { /* ignore */ }
+}
+
 /** Cordis plugin identity. */
 export const name = 'yushe-agent-kit-presets'
 /** Registry used by this entry. */
@@ -60,11 +66,14 @@ export const Config: z<PresetsConfigInput> = z.object({
 }).default(DEFAULT_CONFIG) as unknown as z<PresetsConfigInput>
 
 export async function apply(ctx: PresetsContext, config: PresetsConfigInput): Promise<void> {
+  diag(`apply called; agentPresets=${ctx.agentPresets ? 'present' : 'MISSING'}; config=${JSON.stringify(config)}`)
   const disposers: (() => Promise<void>)[] = []
   for (const definition of buildPresetDefinitions(config)) {
     try {
       disposers.push(await ctx.agentPresets.register(definition))
+      diag(`registered ${definition.id}`)
     } catch (error) {
+      diag(`register ${definition.id} failed: ${String(error)}`)
       ctx.logger?.warn(`yushe-agent-kit-presets: preset "${definition.id}" 注册失败: ${String(error)}`)
     }
   }

@@ -13,15 +13,14 @@ export interface JsExpr {
   readonly __jsExpr: string
 }
 
-/** One Cordis entry row, the structural subset the presets need. */
+/** One Cordis entry row, the structural subset the presets need.
+ * `cordis:group` rows carry their nested rows in `config` as an array. */
 export interface EntryRow {
   readonly id?: string
   readonly name: string
   readonly config?: unknown
   readonly group?: boolean
   readonly isolate?: Record<string, boolean>
-  /** Nested rows for `cordis:group` entries. */
-  readonly rows?: readonly EntryRow[]
   readonly disabled?: JsExpr | boolean
 }
 
@@ -82,7 +81,7 @@ const compactionGroup: EntryRow = {
   name: 'cordis:group',
   group: true,
   isolate: { compaction: true, toolResultPruner: true },
-  rows: [
+  config: [
     { id: 'compaction-basic', name: '@deepseek-ai/dsh-compaction-basic' },
     { id: 'command-compact', name: '@deepseek-ai/dsh-command-compact' },
     {
@@ -99,7 +98,7 @@ const planningGroup: EntryRow = {
   name: 'cordis:group',
   group: true,
   isolate: { planMode: true },
-  rows: [
+  config: [
     {
       id: 'plan-mode',
       name: '@deepseek-ai/dsh-plan-mode',
@@ -150,7 +149,7 @@ function delegationGroup(config: PresetsConfig): EntryRow {
     name: 'cordis:group',
     group: true,
     isolate: { workflowEngine: true },
-    rows: [
+    config: [
       { id: 'tool-subagent-control', name: '@deepseek-ai/dsh-tool-subagent-control', config: { interrupt: false } },
       {
         id: 'tool-subagent',
