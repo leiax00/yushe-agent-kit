@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "浏览器配置载体（勿关）",
-    "description": "把本 kit 的 Web 配置卡片加载进插件页。关闭此行只会移除 Web 配置入口，skills、rules、presets 三个功能行不受影响。"
+    "title": "Yushe Agent Kit",
+    "description": "面向编码智能体工作流的 Skills 与 Rules。"
   }
 }
