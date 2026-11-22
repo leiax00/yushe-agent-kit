@@ -21,7 +21,7 @@ interface PresetsContext {
     register(definition: PresetDefinition): Promise<() => Promise<void>>
   }
   readonly logger?: { warn(message: string): void }
-  effect(onDispose: () => Promise<void> | void): void
+  effect(execute: () => () => Promise<void> | void, label?: string): void
 }
 
 /** Default routes mirror the previous per-preset YAML declarations. */
@@ -68,7 +68,12 @@ export async function apply(ctx: PresetsContext, config: PresetsConfigInput): Pr
       ctx.logger?.warn(`yushe-agent-kit-presets: preset "${definition.id}" 注册失败: ${String(error)}`)
     }
   }
-  ctx.effect(async () => {
-    await Promise.all(disposers.map(dispose => dispose()))
-  })
+  // cordis `ctx.effect(execute)` runs `execute` immediately and treats its
+  // return value as the fiber disposer (fiber.d.ts: `effect(execute: () =>
+  // Effect)`). Returning the unregister step — instead of passing it as the
+  // effect body — keeps the presets registered until this row unloads; an
+  // async arrow passed directly runs the unregister right after registration.
+  ctx.effect(() => async () => {
+    await Promise.allSettled(disposers.map(dispose => dispose()))
+  }, 'yushe-agent-kit-presets: unregister presets')
 }

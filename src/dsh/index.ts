@@ -1,23 +1,23 @@
 /**
- * yushe-agent-kit whole-package DSH plugin.
+ * yushe-agent-kit whole-package DSH row (carrier row).
  *
- * One `dsh plugin add @leiax00/yushe-agent-kit` installs the whole kit as
- * two independently toggleable bundle rows: the skills row registers a
- * SkillProvider for `.agents/skills/`, the rules row registers two-layer
- * rules injection (project root first, package defaults behind). See
- * `skills.ts` / `rules.ts` for each component.
+ * The kit's functional components are separate bundle rows (`/skills`,
+ * `/rules`, `/presets` subpath exports); this bare-package-name row mounts
+ * nothing itself. It exists because the Web client-module discovery only
+ * resolves rows whose module name is an exact package specifier: subpath
+ * rows (`@scope/pkg/skills`) are skipped, so without a bare-name row the
+ * browser half (`./client`, declared in `dsh.client`) would never load and
+ * the kit would have no configuration card on the Plugins page. Keep this
+ * row exported from the package root (`main`) and mounted by the bundle
+ * patch whenever the client half ships.
  */
-import { registerSkillsProvider } from './skills.js'
-import { registerRulesInjector } from './rules.js'
-import type { KitContext, KitPluginConfig } from './types.js'
+import type { KitContext } from './types.js'
 
 /** Cordis plugin identity. */
 export const name = 'yushe-agent-kit'
-/** Registry used by the skills component. */
-export const inject = ['skills']
 
-export function apply(ctx: KitContext, config: KitPluginConfig = {}): void {
-  const { registerSkills = true, registerRules = true } = config
-  if (registerSkills) registerSkillsProvider(ctx)
-  if (registerRules) registerRulesInjector(ctx)
+export function apply(_ctx: KitContext): void {
+  // Carrier row: the host half is intentionally empty. Configuration lives
+  // on the presets row (`./presets`); the browser half registers the
+  // Plugins-page card keyed by this package name.
 }
