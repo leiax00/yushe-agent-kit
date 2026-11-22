@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Yushe agent kit",
-    "description": "Skills and rules for coding-agent workflows."
+    "title": "Browser config carrier",
+    "description": "Loads this kit's web configuration card into the Plugins page. Turning this row off removes the card from the web UI; the skills, rules and presets rows are unaffected."
   }
 }
