@@ -230,32 +230,35 @@ window.__ModuleLoader__.load({
         } catch { /* 忽略 */ }
         ctx.effect(() => ctx.locale.register(NS, DICTS), 'yushe-agent-kit: locale')
 
-        // 单次注册：官方插件页在模块引导期就声明了该座位，apply 时它必然
-        // 已存在；重注册（注销再注册）会与官方页 config ledger 的读取竞
-        // 态，把刚登记的 key 清掉。等待+重试在此场景有害无益。
-        let dispose
-        ctx.effect(() => {
+        // 官方插件页的配置座位。采用 modsearch 验证过的模式：
+        // `ctx.slots.inject(座位, generator)` 会等待座位被宿主声明后触发
+        // factory，factory 以 `yield register(...)` 的 generator 形式交出
+        // disposer（普通函数 return 不符合 inject 契约；座位未声明时直接
+        // register 则会抛错）。
+        ctx.slots.inject(SEAT, function* () {
+          // 行未激活或宿主未暴露该 namespace 时 get 会拒绝；卡片退化为占位说明。
+          let form
           try {
-            // 行未激活或宿主未暴露该 namespace 时 get 会拒绝；卡片退化为占位说明。
-            let form
-            try {
-              form = ctx.configForms.get(PRESETS_ROW_ID)
-            } catch {
-              form = undefined
-            }
-            const component = form === undefined
-              ? KitConfigUnavailable
-              : props => React.createElement(KitConfigPanel, { ...props, __form: form })
-            dispose = ctx.slots.register({
-              name: SEAT,
-              key: BUNDLE_NAME,
-              locale: NS,
-            }, component)
-          } catch (error) {
-            console.warn('[yak-client] register into plugins.bundle.config refused:', error)
+            form = ctx.configForms.get(PRESETS_ROW_ID)
+          } catch {
+            form = undefined
           }
-          return () => { dispose?.() }
-        }, 'yushe-agent-kit: config card seat')
+          const component = form === undefined
+            ? KitConfigUnavailable
+            : props => React.createElement(KitConfigPanel, { ...props, __form: form })
+          // 对齐 modsearch 的注册选项：仅 name + key。多出的 locale 字段是
+          // 与唯一确认工作的样本之间的最后差异（liangshen 带 locale 但走
+          // 的是家族座位 web-ui.plugin.item，非本座位）。
+          const dispose = ctx.slots.register({ name: SEAT, key: BUNDLE_NAME }, component)
+          // 调试标记：register 成功返回后写入 DOM。
+          try {
+            const m = document.createElement('span')
+            m.textContent = 'YAKSEATOK'
+            m.setAttribute('style', 'position:fixed;left:0;top:4px;font-size:1px;opacity:.02;z-index:2147483647;pointer-events:none')
+            ;(document.body ?? document.documentElement).appendChild(m)
+          } catch { /* 忽略 */ }
+          yield dispose
+        })
       },
     }
   },
