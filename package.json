@@ -12,17 +12,11 @@
     "./rules": "./dist/dsh/rules-entry.js",
     "./presets": "./dist/dsh/presets-entry.js",
     "./rules/locale/*.json": "./src/dsh/locale/rules/*.json",
-    "./client": "./src/dsh/client/client.js",
     "./locale/*.json": "./src/dsh/locale/*.json"
   },
   "dsh": {
     "bundle": {
       "patch": "./src/dsh/cordis/components.patch.yml"
-    },
-    "client": {
-      "platform": "web",
-      "immediately": true,
-      "inject": []
     }
   },
   "bin": {
@@ -32,7 +26,6 @@
   "files": [
     "dist/",
     "src/dsh/cordis/",
-    "src/dsh/client/",
     "src/dsh/locale/",
     ".claude-plugin/",
     ".agents/skills/",

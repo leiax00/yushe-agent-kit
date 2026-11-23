@@ -1,13 +1,9 @@
-# Whole-kit bundle layer: three independently toggleable rows plus the
-# carrier row. The skills row registers the SkillProvider only; the rules
-# row registers the two-layer rules injection only; the presets row
-# declares the whole yx agent-preset family (lead + domains) with its
-# Config owning the per-domain model routes. The bare-package-name carrier
-# row mounts nothing on the host; it exists because the Web client-module
-# discovery resolves only exact package specifiers — subpath rows are
-# skipped — so the browser half (`./client`, the Plugins-page config card)
-# loads only while this row runs. Preset definitions are built in code
-# (src/dsh/presets-*), not in YAML patch files.
+# Whole-kit bundle layer: three independently toggleable rows.
+# The skills row registers the SkillProvider only; the rules row registers
+# the two-layer rules injection only; the presets row declares the whole yx
+# agent-preset family (lead + domains) with its Config owning the per-domain
+# model routes. Preset definitions are built in code (src/dsh/presets-*),
+# not in YAML patch files.
 - insert:
     - id: yushe-agent-kit-skills
       name: '@leiax00/yushe-agent-kit/skills'
@@ -15,5 +11,3 @@
       name: '@leiax00/yushe-agent-kit/rules'
     - id: yushe-agent-kit-presets
       name: '@leiax00/yushe-agent-kit/presets'
-    - id: yushe-agent-kit
-      name: '@leiax00/yushe-agent-kit'
