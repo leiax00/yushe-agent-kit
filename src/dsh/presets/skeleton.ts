@@ -2,11 +2,13 @@
  * Preset skeletons: the fixed parts of the four yx agent presets — persona
  * prose and the official plugin base rows — expressed as plain Cordis entry
  * rows. The variable parts (per-domain model routes on the trunk subagent
- * tools) come from the presets-entry Config; see `buildPresetDefinitions`.
+ * tools) come resolved from the presets row's consumption of the kitConfig
+ * snapshot; see `buildPresetDefinitions`.
  *
  * Types stay local and dependency-free: rows use the same structural shape
  * the agent-preset registry validates (`PresetDefinition`).
  */
+import type { ResolvedRoute } from '../config/kit-config.js'
 
 /** Serialized loader JavaScript expression (YAML `!!js` equivalent). */
 export interface JsExpr {
@@ -24,25 +26,20 @@ export interface EntryRow {
   readonly disabled?: JsExpr | boolean
 }
 
-/** Model route for one trunk tool / preset pair. */
-export interface RouteLine {
+/** One resolved trunk subagent line: the tool/preset pair plus its route.
+ * `route: 'inherit'` omits `agentOptions`, so the spawned child merges over
+ * the parent session's model. */
+export interface ResolvedTrunkLine {
   readonly tool: string
   readonly preset: string
-  readonly provider: string
-  readonly model: string
+  readonly route: ResolvedRoute
   readonly enabled: boolean
 }
 
-/** Fallback model route for the generic subagent line. */
-export interface FallbackRoute {
-  readonly provider: string
-  readonly model: string
-}
-
-/** Presets-entry configuration. */
-export interface PresetsConfig {
-  readonly fallback: FallbackRoute
-  readonly routes: readonly RouteLine[]
+/** Skeleton input: the presets section after route resolution. */
+export interface ResolvedPresetsConfig {
+  readonly fallback: ResolvedRoute
+  readonly routes: readonly ResolvedTrunkLine[]
 }
 
 /** Static per-domain identity and persona. */
@@ -127,22 +124,28 @@ const tailRows: readonly EntryRow[] = [
   { id: 'tool-web', name: '@deepseek-ai/dsh-tool-web', config: { fetch: true, searchTimeoutMs: 60000 } },
 ]
 
+/** `agentOptions` for one resolved route: omitted entirely for `inherit`,
+ * so the spawn provider merges over the parent session's model route. */
+function agentOptionsFor(route: ResolvedRoute): { agentOptions?: { provider: string; model: string } } {
+  return route === 'inherit' ? {} : { agentOptions: { provider: route.provider, model: route.model } }
+}
+
 /** One trunk subagent line binding a preset id to a model route. */
-function trunkRow(index: number, route: RouteLine): EntryRow {
+function trunkRow(index: number, line: ResolvedTrunkLine): EntryRow {
   return {
     id: `tool-subagent-trunk-${index}`,
     name: '@deepseek-ai/dsh-tool-subagent',
     config: {
       provider: 'spawn',
-      toolName: route.tool,
-      agentPreset: route.preset,
-      agentOptions: { provider: route.provider, model: route.model },
+      toolName: line.tool,
+      agentPreset: line.preset,
+      ...agentOptionsFor(line.route),
     },
   }
 }
 
 /** The delegation group of the lead preset: generic line, trunks, fork, workflow. */
-function delegationGroup(config: PresetsConfig): EntryRow {
+function delegationGroup(config: ResolvedPresetsConfig): EntryRow {
   const trunks = config.routes.filter(r => r.enabled).map((r, i) => trunkRow(i, r))
   return {
     id: 'delegation',
@@ -159,7 +162,7 @@ function delegationGroup(config: PresetsConfig): EntryRow {
           toolName: 'subagent',
           modelSelection: true,
           modelDiscovery: true,
-          agentOptions: { provider: config.fallback.provider, model: config.fallback.model },
+          ...agentOptionsFor(config.fallback),
           allowedAgentPresets: config.routes.filter(r => r.enabled).map(r => r.preset),
         },
       },
@@ -172,9 +175,11 @@ function delegationGroup(config: PresetsConfig): EntryRow {
 }
 
 /** The lead preset persona references the configured trunk tools. */
-function leadPersona(config: PresetsConfig): string {
+function leadPersona(config: ResolvedPresetsConfig): string {
   const enabled = config.routes.filter(r => r.enabled)
-  const lines = enabled.map(r => `${r.preset} 用 ${r.tool}`)
+  const lines = enabled.map(r => r.route === 'inherit'
+    ? `${r.preset} 用 ${r.tool}（跟随会话模型）`
+    : `${r.preset} 用 ${r.tool}`)
   const guide = lines.length > 0 ? lines.join('、') : '（当前无启用的专线，用通用 subagent 并自选预设与模型）'
   return [
     `你是语枢团队的主力工程智能体，由 {{model}} 驱动，负责理解需求、拆解任务与编排执行。`,
@@ -248,7 +253,7 @@ export interface PresetDefinition {
  * no trunk route — every declared domain stays selectable as a session
  * preset even when its trunk line is off.
  */
-export function buildPresetDefinitions(config: PresetsConfig): readonly PresetDefinition[] {
+export function buildPresetDefinitions(config: ResolvedPresetsConfig): readonly PresetDefinition[] {
   const lead: PresetDefinition = {
     id: 'yx',
     name: '语枢·主力',

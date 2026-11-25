@@ -38,9 +38,3 @@ export interface KitContext {
   on(event: string, ...args: unknown[]): void
   [key: string]: unknown
 }
-
-/** Row-level toggles: one package, two bundle rows (skills / rules). */
-export interface KitPluginConfig {
-  registerSkills?: boolean
-  registerRules?: boolean
-}

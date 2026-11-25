@@ -1,10 +1,16 @@
-# Whole-kit bundle layer: three independently toggleable rows.
-# The skills row registers the SkillProvider only; the rules row registers
-# the two-layer rules injection only; the presets row declares the whole yx
-# agent-preset family (lead + domains) with its Config owning the per-domain
-# model routes. Preset definitions are built in code (src/dsh/presets-*),
-# not in YAML patch files.
+# Whole-kit bundle layer: one config-center row plus three component rows.
+# The package-root row (id yushe-agent-kit, loads the "." export) owns the
+# whole-kit volatile Config (one section per component), provides the
+# kitConfig service, mounts the /yushe-agent-kit/config route, and carries
+# the browser half — the client-modules scanner serves ./client only for a
+# package-root row, subpath rows are not client rows. The three component
+# rows are independently toggleable; the presets row consumes the kitConfig
+# service through a soft inject and falls back to built-in defaults when the
+# config row is off. Preset definitions are built in code
+# (src/dsh/presets/), not in YAML patch files.
 - insert:
+    - id: yushe-agent-kit
+      name: '@leiax00/yushe-agent-kit'
     - id: yushe-agent-kit-skills
       name: '@leiax00/yushe-agent-kit/skills'
     - id: yushe-agent-kit-rules

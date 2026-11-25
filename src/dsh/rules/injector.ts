@@ -5,10 +5,10 @@
  * when the project already carries the same rule path. The injection state
  * machine lives in `rules-engine/engine.ts`.
  */
-import { makeRuleInjector } from './rules-engine/engine.js'
-import { scanRules, scanRulesDir, type ProjectRules, type Warn } from './rules-engine/scan.js'
-import { RULES_ROOT } from './paths.js'
-import type { KitContext } from './types.js'
+import { makeRuleInjector } from './engine/engine.js'
+import { scanRules, scanRulesDir, type ProjectRules, type Warn } from './engine/scan.js'
+import { RULES_ROOT } from '../paths.js'
+import type { KitContext } from '../types.js'
 
 /** Combine project rules and unshadowed kit defaults for one session cwd. */
 async function loadRules(cwd: string, signal: AbortSignal | undefined, warn: Warn): Promise<ProjectRules> {

@@ -22,7 +22,8 @@ dsh plugin add @leiax00/yushe-agent-kit    # 发布后；开发期 dsh plugin ad
 
 1. skills 以 provider 注册（rank 600），项目 `.agents/skills/`（200）与用户 `~/.dsh/skills`（400）的同名 skill 优先于它；
 2. rules 单次注入覆盖两层：项目规则根（`.agents` > `.claude` > `.opencode` > `.cursor`，先到先得）+ 包内 `.agents/rules/` 默认规则，同名文件项目侧胜出；
-3. 一个包装两个组件行：`yushe-agent-kit-skills` 与 `yushe-agent-kit-rules`，分别显示为 **Yushe Agent Kit Skills** 与 **Yushe Agent Kit Rules**，在 Plugin Manager 中各自独立开关；只要 rules 不要 skills = 关掉 skills 行。
+3. 一个包装四个行：配置中心行 `yushe-agent-kit`（包根导出，显示 **Yushe agent kit**，持有全 kit 统一配置并以 `kitConfig` 服务分发）+ 三个组件行——`yushe-agent-kit-skills`（**Yushe Agent Kit Skills**）、`yushe-agent-kit-rules`（**Yushe Agent Kit Rules**）、`yushe-agent-kit-presets`（**Yushe Agent Kit Presets**），在 Plugin Manager 各自独立开关；
+4. 统一配置三个入口（数据同源，保存即时生效并按新路由重注册预设，无需重启 Web）：**设置面板**的"语枢套件"节（configForms 通道）、**插件详情页卡片**（自建 `/yushe-agent-kit/config` route）、配置中心行的**"配置"按钮**（官方注入 form）；关闭配置中心行时预设回退内置默认路由。
 
 注意事项：
 

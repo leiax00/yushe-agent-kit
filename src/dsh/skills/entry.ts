@@ -1,6 +1,6 @@
 /** DSH bundle entry that registers only the kit skills provider. */
-import { registerSkillsProvider } from './skills.js'
-import type { KitContext } from './types.js'
+import { registerSkillsProvider } from './provider.js'
+import type { KitContext } from '../types.js'
 
 export const inject = ['skills']
 

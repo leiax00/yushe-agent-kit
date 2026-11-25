@@ -5,8 +5,8 @@
  */
 import { readdir, readFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { SKILLS_ROOT } from './paths.js'
-import type { SkillCandidate, KitContext } from './types.js'
+import { SKILLS_ROOT } from '../paths.js'
+import type { SkillCandidate, KitContext } from '../types.js'
 
 const PROVIDER = 'yushe-agent-kit'
 /** Bundled-like rank: project (200) and user (400) same-name skills win. */

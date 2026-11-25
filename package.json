@@ -7,16 +7,23 @@
   "main": "./dist/dsh/index.js",
   "exports": {
     ".": "./dist/dsh/index.js",
-    "./skills": "./dist/dsh/skills-entry.js",
+    "./skills": "./dist/dsh/skills/entry.js",
     "./skills/locale/*.json": "./src/dsh/locale/skills/*.json",
-    "./rules": "./dist/dsh/rules-entry.js",
-    "./presets": "./dist/dsh/presets-entry.js",
+    "./rules": "./dist/dsh/rules/entry.js",
     "./rules/locale/*.json": "./src/dsh/locale/rules/*.json",
+    "./presets": "./dist/dsh/presets/entry.js",
+    "./presets/locale/*.json": "./src/dsh/locale/presets/*.json",
+    "./client": "./src/dsh/client/client.js",
     "./locale/*.json": "./src/dsh/locale/*.json"
   },
   "dsh": {
     "bundle": {
       "patch": "./src/dsh/cordis/components.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": []
     }
   },
   "bin": {
@@ -26,6 +33,7 @@
   "files": [
     "dist/",
     "src/dsh/cordis/",
+    "src/dsh/client/",
     "src/dsh/locale/",
     ".claude-plugin/",
     ".agents/skills/",
@@ -33,7 +41,7 @@
     "README.md"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
     "dev": "tsx src/bin/yak.ts",
     "prepublishOnly": "npm run build"
   },

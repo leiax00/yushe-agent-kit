@@ -8,9 +8,12 @@
 - `yx-task-kickoff` skill：任务启动流程（迭代/大任务/小任务/修 bug/继续任务 + 开分支与 worktree 操作流程）
 - `yx-task-wrapup` skill：任务收尾流程（正常完成/中止不合入/迭代收尾 + 分支与 worktree 清理，含文档同步检查清单）
 - `yx-release` skill：发版流程（semver 版本决策与版本策略判定、发版记录迁移、tag 与渠道发布；版本落位分技术栈参考 npm/Maven/Python/Go，发布形态覆盖发库与微服务服务级部署）
-- kit 整体插件：一个 npm 包通过两个子路径组件提供 DSH 插件，skills provider（rank 600，项目/用户级同名可覆盖）+ 双层 rules 注入；Plugin Manager 分别显示为 **Yushe Agent Kit Skills** 与 **Yushe Agent Kit Rules** 并独立开关
+- kit 整体插件：一个 npm 包通过子路径组件提供 DSH 插件，skills provider（rank 600，项目/用户级同名可覆盖）+ 双层 rules 注入 + 预设行；Plugin Manager 分别显示为 **Yushe Agent Kit Skills**、**Yushe Agent Kit Rules** 与 **Yushe agent kit** 并独立开关
 - Claude Code 插件市场通道：本仓库即单插件市场（`.claude-plugin/{plugin,marketplace}.json`，`skills` 指向 `.agents/skills/`），`claude plugin install yushe-agent-kit@yushe-agent-kit` 一步装全套 skills；rules 不走该通道（插件组件无 rules 形态），仍由 yak CLI 提供；发版时同步 bump `plugin.json` 版本
-- DSH 领域智能体预设（`src/dsh/cordis/presets/`，一文件一预设）：`yx-backend` / `yx-frontend` / `yx-docs` 三个 `@deepseek-ai/dsh-agent-preset` 声明，persona 引导加载对应 yx- 技能 + 官方插件基座；技能与规则仍经 Host 级组件行提供，预设内不重复挂 provider；新开会话可选、可设默认，也可被子智能体（`allowedAgentPresets`）、squad 成员与任务板卡片引用
+- DSH 领域智能体预设：`yx-backend` / `yx-frontend` / `yx-docs` 三个预设声明（`src/dsh/presets-*` 代码构建），persona 引导加载对应 yx- 技能 + 官方插件基座；技能与规则仍经 Host 级组件行提供，预设内不重复挂 provider；新开会话可选、可设默认，也可被子智能体（`allowedAgentPresets`）、squad 成员与任务板卡片引用
+- 预设行改用包根名加载（浏览器半的机制要求：client-modules 只认包根行），同包新增 Web 浏览器半（`./client`）提供两条模型路由配置通道：① 详情页卡片（`plugins.bundle.config` 座位，数据走宿主半自建的 `/yushe-agent-kit/config` route，POST 经 configEditor 官方写通道）；② 预设行"配置"按钮（`plugins.row.config` 座位，官方 volatile 设置通道的注入 form）。Config 两节改为 `.volatile()`，宿主半监听 `settings/document-updated` 以新路由重注册预设，保存即时生效、预设行无需重启
+- 模型路由支持继承与候选链：`provider: 'inherit'`（UI"跟随会话模型"复选）让该预设的子智能体省略 `agentOptions`、合并父会话模型路由（spawn provider 原生语义）；每条路由支持 `candidates` 候选链，预设行注册时经宿主 `llm.listModels` 探测选第一个可用候选（目录读不出则信任首选），链尾自动补 `inherit` 兜底——模型下线/未配置时自动退回跟随会话
+- 插件级统一配置中心（web-all 同构）：重组为"包根配置中心行 + skills/rules/presets 三组件行"（组件代码按 `src/dsh/{config,skills,rules,presets}/` 目录拆分）；配置中心行（id `yushe-agent-kit`）持有全 kit 的 volatile Config（按组件分节，现 `presets` 节）并以 `ctx.provide('kitConfig')` 服务向组件行分发快照与变更广播；预设行经软 `ctx.inject` 消费服务，配置中心行关闭时回退内置默认。配置 UI 三个入口数据同源：设置面板 `settings.section` 顶级导航节（configForms 活表单）、插件详情页卡片（自建 route）、配置中心行"配置"按钮（官方注入 form）；预设行显示名恢复（新增 `./presets/locale`）
 
 ## Changed
 - git-workflow 规则新增合入方式约定：单笔或少量简单提交快进合并（`--ff-only`），多提交且各提交有意义时保留 merge 节点；wrapup 收尾参考同步
