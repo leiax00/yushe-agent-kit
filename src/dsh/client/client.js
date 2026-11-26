@@ -222,10 +222,11 @@ window.__ModuleLoader__.load({
       // 搜索行：无边框，靠占位文字与光标示意，同会话选择器
       searchRow: { position: 'relative', margin: '2px 0 3px' },
       // 只写 padding 的各边（有搜索词时右边给清除按钮让位），简写与单边混用 React 会告警
+      // 字号在样式表里（.yak-search）：触屏要用 16px，内联样式会盖住媒体查询
       search: {
         boxSizing: 'border-box', width: '100%', height: 28, paddingTop: 0, paddingBottom: 0, paddingLeft: 7, paddingRight: 7,
         border: 0, borderRadius: 'var(--dsw-radius-md, 8px)', background: 'transparent',
-        fontFamily: 'inherit', fontSize: 12, lineHeight: 'normal', color: 'var(--dsw-alias-label-primary, inherit)',
+        fontFamily: 'inherit', lineHeight: 'normal', color: 'var(--dsw-alias-label-primary, inherit)',
       },
       searchClear: {
         position: 'absolute', top: '50%', right: 4, transform: 'translateY(-50%)',
@@ -237,7 +238,7 @@ window.__ModuleLoader__.load({
       // 分组：提供方（账号）小标题吸顶，下面每个模型一行
       group: { marginTop: 2 },
       groupHead: {
-        position: 'sticky', top: 0, zIndex: 1, padding: '2px 6px 0',
+        display: 'block', position: 'sticky', top: 0, zIndex: 1, padding: '2px 6px 0',
         fontSize: 10, lineHeight: '15px', fontWeight: 500,
         color: 'var(--dsw-alias-label-tertiary, inherit)',
         // 常态与卡片同色看不出接缝；吸顶时盖住从下面滚过的选项
@@ -247,7 +248,7 @@ window.__ModuleLoader__.load({
       // 选项：模型名一行，选中项右侧对勾。取宿主菜单的紧凑档
       // （min-height 24、内边距 2px 6px、11px 字），比会话选择器的标准档紧两档
       option: {
-        display: 'flex', alignItems: 'center', gap: 5, minHeight: 24, padding: '2px 6px',
+        display: 'flex', alignItems: 'center', gap: 5, boxSizing: 'border-box', minHeight: 24, padding: '2px 6px',
         borderRadius: 'var(--dsw-radius-sm, 6px)', cursor: 'pointer',
       },
       optionTitle: {
@@ -310,8 +311,11 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
 .yak-tabLabel{position:relative}
 .yak-tabLabel[data-marked]::after{content:"";position:absolute;top:50%;left:100%;width:6px;height:6px;margin:-3px 0 0 6px;border-radius:50%;background:currentColor}
 @media (prefers-reduced-motion:reduce){.yak-tabs[data-pill]::before,.yak-tab{transition:none}}
+.yak-search{font-size:12px}
 .yak-search::placeholder{color:var(--dsw-alias-label-caption,var(--dsw-alias-label-tertiary,inherit))}
 .yak-search:focus{outline:none}
+/* iOS 聚焦字号小于 16px 的输入框会自动放大整页（会话里的选择器同样处理） */
+@media (pointer:coarse){.yak-search{font-size:16px}}
 `
 
     /**
@@ -788,7 +792,10 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
         const itemBox = item?.getBoundingClientRect()
         if (list === null || list === undefined || listBox === undefined || itemBox === undefined
           || listBox.height === 0 || itemBox.height === 0) return
-        if (itemBox.top < listBox.top) list.scrollTop -= listBox.top - itemBox.top + 4
+        // 往上滚时，这一组吸顶的小标题正盖在列表顶上，高亮行要落在它下面
+        const heading = item.closest('[role="group"]')?.firstElementChild
+        const sticky = heading === null || heading === undefined ? 0 : heading.offsetHeight
+        if (itemBox.top < listBox.top + sticky) list.scrollTop -= listBox.top + sticky - itemBox.top + 4
         else if (itemBox.bottom > listBox.bottom) list.scrollTop += itemBox.bottom - listBox.bottom + 4
       }, [open, active, query])
 
@@ -802,7 +809,8 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
       const optionRow = ({ option, index }) => h('li', {
         key: option.key,
         id: `${ids.list}-${option.key}`, role: 'option',
-        'aria-selected': option.key === value, 'data-active': index === active ? 'true' : undefined,
+        'aria-selected': option.key === value, 'aria-disabled': option.route === null ? 'true' : undefined,
+        'data-active': index === active ? 'true' : undefined,
         title: option.title,
         style: { ...css.option, ...(index === active ? css.optionActive : {}) },
         onMouseEnter: () => setActive(index),
@@ -886,8 +894,12 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
           return segments
         }, []).map((segment, n) => (segment.group === undefined
           ? segment.rows.map(optionRow)
-          : h('li', { key: `group:${n}`, role: 'group', 'aria-labelledby': `${ids.list}-group-${n}`, style: css.group },
-            h('span', { id: `${ids.list}-group-${n}`, style: css.groupHead }, segment.group),
+          // 组间距只加在相邻两组之间（同参照的 .group + .group）
+          : h('li', {
+            key: `group:${n}`, role: 'group', 'aria-labelledby': `${ids.list}-group-${n}`,
+            style: n > 0 && shown[segment.rows[0].index - 1]?.group !== undefined ? css.group : undefined,
+          },
+            h('div', { id: `${ids.list}-group-${n}`, style: css.groupHead }, segment.group),
             h('ul', { role: 'presentation', style: css.groupList }, segment.rows.map(optionRow))))),
         shown.length === 0
           ? h('li', { role: 'presentation', style: css.note }, needle === '' ? (note ?? t('noMatch')) : t('noMatch'))
@@ -942,7 +954,7 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
       const extra = follows(value) || current !== undefined ? [] : [{
         key: 'current',
         label: `${value.provider} / ${value.model}${notListed}`,
-        title: value.model,
+        title: `${value.model}${notListed}`,
         search: `${value.provider} ${value.model}`.toLowerCase(),
         route: null,
       }]
