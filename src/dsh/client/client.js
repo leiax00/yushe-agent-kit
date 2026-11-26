@@ -235,22 +235,23 @@ window.__ModuleLoader__.load({
       },
       list: { listStyle: 'none', margin: 0, padding: 0, maxHeight: 320, overflowY: 'auto' },
       // 分组：提供方（账号）小标题吸顶，下面每个模型一行
-      group: { marginTop: 3 },
+      group: { marginTop: 2 },
       groupHead: {
-        position: 'sticky', top: 0, zIndex: 1, padding: '4px 7px 2px',
-        fontSize: 11, lineHeight: '16px', fontWeight: 500,
+        position: 'sticky', top: 0, zIndex: 1, padding: '3px 8px 0',
+        fontSize: 11, lineHeight: '15px', fontWeight: 500,
         color: 'var(--dsw-alias-label-tertiary, inherit)',
         // 常态与卡片同色看不出接缝；吸顶时盖住从下面滚过的选项
         backgroundImage: MENU_FILL_3, backgroundColor: MENU_FILL,
       },
       groupList: { listStyle: 'none', margin: 0, padding: 0 },
-      // 选项：模型名一行，选中项右侧对勾
+      // 选项：模型名一行，选中项右侧对勾。行高取宿主菜单的密集档
+      // （min-height 30、上下内边距 4），比会话选择器的标准档紧一档
       option: {
-        display: 'flex', alignItems: 'center', gap: 6, minHeight: 34, padding: '5px 7px',
+        display: 'flex', alignItems: 'center', gap: 6, minHeight: 30, padding: '4px 8px',
         borderRadius: 'var(--dsw-radius-md, 8px)', cursor: 'pointer',
       },
       optionTitle: {
-        flex: '1 1 0', minWidth: 0, fontSize: 13, lineHeight: '18px', fontWeight: 400,
+        flex: '1 1 0', minWidth: 0, fontSize: 13, lineHeight: '20px', fontWeight: 400,
         whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
       },
       check: { display: 'grid', placeItems: 'center', flex: '0 0 14px' },
