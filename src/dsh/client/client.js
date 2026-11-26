@@ -237,24 +237,24 @@ window.__ModuleLoader__.load({
       // 分组：提供方（账号）小标题吸顶，下面每个模型一行
       group: { marginTop: 2 },
       groupHead: {
-        position: 'sticky', top: 0, zIndex: 1, padding: '3px 8px 0',
-        fontSize: 11, lineHeight: '15px', fontWeight: 500,
+        position: 'sticky', top: 0, zIndex: 1, padding: '2px 6px 0',
+        fontSize: 10, lineHeight: '15px', fontWeight: 500,
         color: 'var(--dsw-alias-label-tertiary, inherit)',
         // 常态与卡片同色看不出接缝；吸顶时盖住从下面滚过的选项
         backgroundImage: MENU_FILL_3, backgroundColor: MENU_FILL,
       },
       groupList: { listStyle: 'none', margin: 0, padding: 0 },
-      // 选项：模型名一行，选中项右侧对勾。行高取宿主菜单的密集档
-      // （min-height 30、上下内边距 4），比会话选择器的标准档紧一档
+      // 选项：模型名一行，选中项右侧对勾。取宿主菜单的紧凑档
+      // （min-height 24、内边距 2px 6px、11px 字），比会话选择器的标准档紧两档
       option: {
-        display: 'flex', alignItems: 'center', gap: 6, minHeight: 30, padding: '4px 8px',
-        borderRadius: 'var(--dsw-radius-md, 8px)', cursor: 'pointer',
+        display: 'flex', alignItems: 'center', gap: 5, minHeight: 24, padding: '2px 6px',
+        borderRadius: 'var(--dsw-radius-sm, 6px)', cursor: 'pointer',
       },
       optionTitle: {
-        flex: '1 1 0', minWidth: 0, fontSize: 13, lineHeight: '20px', fontWeight: 400,
+        flex: '1 1 0', minWidth: 0, fontSize: 11, lineHeight: '17px', fontWeight: 400,
         whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
       },
-      check: { display: 'grid', placeItems: 'center', flex: '0 0 14px' },
+      check: { display: 'grid', placeItems: 'center', flex: '0 0 12px' },
       optionActive: { background: 'var(--dsw-alias-interactive-bg-hover, rgba(128,128,128,.15))' },
       note: { padding: '8px 10px', fontSize: 12, lineHeight: 1.5, color: 'var(--dsw-alias-label-tertiary, inherit)' },
       // Agent 卡片：能放得下就一行两张（设置面板的内容列约 564px），窄容器自动退回一张
@@ -601,7 +601,7 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
     /** 浮层里列表之外的高度：搜索行、间距、内边距；定高度时另留 8px 余量。 */
     const POPUP_CHROME = 48
     /** 选项右侧的对勾、搜索框里的清除，与会话里的模型选择器同一形制（内联 SVG，只用 currentColor）。 */
-    const CHECK_ICON = h('svg', { viewBox: '0 0 16 16', width: 14, height: 14, fill: 'none', 'aria-hidden': 'true' },
+    const CHECK_ICON = h('svg', { viewBox: '0 0 16 16', width: 12, height: 12, fill: 'none', 'aria-hidden': 'true' },
       h('path', { d: 'M3 8.5l3.2 3.2L13 5', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' }))
     const CLOSE_ICON = h('svg', { viewBox: '0 0 16 16', width: 12, height: 12, fill: 'none', 'aria-hidden': 'true' },
       h('path', { d: 'M4 4l8 8M12 4l-8 8', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' }))
