@@ -13,6 +13,11 @@
  * 三条通道写入同一份 volatile 配置：保存即热更新（无行重启），配置中心行
  * 监听 settings / loader 事件广播 kitConfig 快照，预设行据此重新注册。
  *
+ * 模型用下拉选择：第一项「跟随会话模型」，其余按提供方分组，数据与对话
+ * 里的模型选择器、官方子智能体设置卡片同源（`remote.session.modelCatalog`）。
+ * 该 remote 命名空间与本插件并列装配，所以经 scoped inject 在使用时才取；
+ * 取不到时退回手填提供方 / 模型。
+ *
  * 格式说明：浏览器产物是 DSH 客户端模块加载器的专用格式
  * （`window.__ModuleLoader__.load`），React 等外部依赖由加载器注入，
  * 因此这个文件是手写 JS、不经过 tsc 构建链；只用主题 token 与原生元素，
@@ -41,13 +46,21 @@ window.__ModuleLoader__.load({
       zh: {
         settingsNav: '语枢套件',
         sectionTitle: '语枢套件',
-        sectionDesc: '整个套件的统一配置：通用 subagent 的默认模型，以及后端 / 前端 / 文档三条领域专线的模型路由。修改后点「保存」，保存后即时生效。',
-        summary: '模型路由：通用 subagent 的默认路由与三条领域专线（后端 / 前端 / 文档）使用的 provider/model',
+        sectionDesc: '整个套件的统一配置：通用 subagent 的默认模型，以及后端 / 前端 / 文档三条领域专线各自使用的模型。修改后点「保存」，保存后即时生效。',
+        tabGeneral: '通用设置',
+        tabPresets: 'Agent 预设配置',
+        noRoutes: '暂无领域专线',
+        summary: '模型路由：通用 subagent 的默认模型，以及后端 / 前端 / 文档三条领域专线各自使用的模型',
         routeTitle: '语枢套件 · 统一配置',
         routeDesc: '各领域子智能体的模型路由。修改后点「保存」，保存后即时生效。',
         rowTitle: '语枢套件 · 统一配置',
         rowDesc: '各领域子智能体的模型路由。修改后点「保存」，保存后即时生效。',
-        rules: '填写的提供方或模型不在宿主模型目录中时，该路由自动退回「跟随会话模型」。',
+        rules: '所选模型不在宿主模型目录中时（例如后来被移除），该路由自动退回「跟随会话模型」。',
+        catalogLoading: '正在读取模型目录…',
+        catalogEmpty: '模型目录为空：可在「模型」设置里添加或获取可用模型',
+        catalogFailed: '模型目录读取失败，可直接填写提供方与模型：',
+        retry: '重试',
+        notListed: '{route}（不在当前模型目录中）',
         fallback: '通用默认路由',
         fallbackHint: '通用 subagent 未另行指定模型时使用',
         inherit: '跟随会话模型',
@@ -73,13 +86,21 @@ window.__ModuleLoader__.load({
       en: {
         settingsNav: 'Yushe kit',
         sectionTitle: 'Yushe kit',
-        sectionDesc: 'Whole-kit configuration: the default model of the generic subagent and the model route of the three domain lines (backend / frontend / docs). Edit, then save; saves go live immediately.',
-        summary: 'Model routes: provider/model of the generic subagent default and the domain lines (backend / frontend / docs)',
+        sectionDesc: 'Whole-kit configuration: the default model of the generic subagent and the model each domain line uses (backend / frontend / docs). Edit, then save; saves go live immediately.',
+        tabGeneral: 'General',
+        tabPresets: 'Agent presets',
+        noRoutes: 'No domain lines',
+        summary: 'Model routes: the generic subagent default and the model each domain line uses (backend / frontend / docs)',
         routeTitle: 'Yushe kit · configuration',
         routeDesc: 'Model routes of the domain subagents. Save to apply; saves go live immediately.',
         rowTitle: 'Yushe kit · configuration',
         rowDesc: 'Model routes of the domain subagents. Save to apply; saves go live immediately.',
-        rules: 'A provider or model missing from the Host catalog makes the route fall back to following the session model.',
+        rules: 'A model missing from the Host catalog (removed later, for example) makes the route fall back to following the session model.',
+        catalogLoading: 'Loading the model catalog…',
+        catalogEmpty: 'The model catalog is empty: add or discover models under Models',
+        catalogFailed: 'The model catalog could not be read; type the provider and model instead: ',
+        retry: 'Retry',
+        notListed: '{route} (not in the current model catalog)',
         fallback: 'Generic default',
         fallbackHint: 'Used by the generic subagent unless it picks a model itself',
         inherit: 'Follow session model',
@@ -111,9 +132,24 @@ window.__ModuleLoader__.load({
       title: { margin: 0, fontSize: 18, fontWeight: 600, color: 'var(--dsw-alias-label-primary, inherit)' },
       cardTitle: { margin: 0, fontSize: 14, fontWeight: 600, color: 'var(--dsw-alias-label-primary, inherit)' },
       desc: { margin: 0, fontSize: 13, lineHeight: 1.6, color: 'var(--dsw-alias-label-tertiary, inherit)' },
-      block: {
+      block: { display: 'grid', gap: 8, padding: '12px 0' },
+      blockDivided: {
         display: 'grid', gap: 8, padding: '12px 0',
         borderTop: '1px solid var(--dsw-alias-border-l3, rgba(128,128,128,.25))',
+      },
+      tabs: { display: 'flex', gap: 4, borderBottom: '1px solid var(--dsw-alias-border-l3, rgba(128,128,128,.25))' },
+      tab: {
+        appearance: 'none', font: 'inherit', fontSize: 13, lineHeight: 1.5, padding: '6px 10px', cursor: 'pointer',
+        border: 'none', borderBottom: '2px solid transparent', marginBottom: -1,
+        background: 'transparent', color: 'var(--dsw-alias-label-tertiary, inherit)',
+      },
+      tabActive: { color: 'var(--dsw-alias-label-primary, inherit)', borderBottomColor: 'var(--dsw-alias-label-primary, currentColor)', fontWeight: 600 },
+      dot: { marginLeft: 6, fontSize: 10, lineHeight: 1 },
+      hidden: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' },
+      linkBtn: {
+        appearance: 'none', font: 'inherit', fontSize: 13, padding: 0, margin: '0 0 0 8px', cursor: 'pointer',
+        border: 'none', background: 'none', textDecoration: 'underline',
+        color: 'var(--dsw-alias-label-primary, currentColor)',
       },
       head: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 13, color: 'var(--dsw-alias-label-primary, inherit)' },
       fields: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
@@ -129,6 +165,12 @@ window.__ModuleLoader__.load({
         border: '0.5px solid var(--dsw-alias-border-l4, rgba(128,128,128,.4))',
         borderRadius: 'var(--dsw-radius-md, 8px)', background: 'var(--dsw-alias-bg-layer-3, transparent)',
         font: 'inherit', fontSize: 13, lineHeight: 1.5, color: 'var(--dsw-alias-label-primary, inherit)',
+      },
+      select: {
+        height: 34, boxSizing: 'border-box', flex: '1 1 240px', minWidth: 240, maxWidth: 420, padding: '0 12px',
+        border: '0.5px solid var(--dsw-alias-border-l4, rgba(128,128,128,.4))',
+        borderRadius: 'var(--dsw-radius-md, 8px)', background: 'var(--dsw-alias-bg-layer-3, transparent)',
+        font: 'inherit', fontSize: 13, lineHeight: 1.5, color: 'var(--dsw-alias-label-primary, inherit)', cursor: 'pointer',
       },
       saveBtn: {
         appearance: 'none', font: 'inherit', fontSize: 13, lineHeight: 1.5, padding: '5px 14px',
@@ -193,6 +235,9 @@ window.__ModuleLoader__.load({
      * 里，回来时服务端值没变就接着编辑；服务端值变了则作废。
      */
     const drafts = new Map()
+    /** 最后看的页签与页签 id 序号：切换设置导航或关闭面板后再回来，停在原页。 */
+    let lastTab = 'general'
+    let tabSeq = 0
     const restore = (key, base) => {
       const kept = drafts.get(key)
       return kept !== undefined && allEqual(kept.base, base) ? kept : { base, draft: base }
@@ -200,6 +245,78 @@ window.__ModuleLoader__.load({
     const remember = (key, state) => {
       if (allEqual(state.base, state.draft)) drafts.delete(key)
       else drafts.set(key, state)
+    }
+
+    /** 选择框里「跟随会话模型」这一项的值。目录项的值是不透明序号：选中后
+     * 只按序号查回 provider / model，绝不从值里解析（model id 里可能有任何字符）。 */
+    const INHERIT_KEY = 'inherit'
+
+    /**
+     * 宿主模型目录（模块级，三个入口共享）：与对话里的模型选择器、官方
+     * 子智能体设置卡片同源——`remote.session.modelCatalog()`。按宿主代际
+     * 读取，模型配置变化时刷新（有人在看才重读，否则等下次挂载）。目录
+     * 服务不在场时保持 idle，选择框退回手填。
+     */
+    const catalog = {
+      state: { status: 'idle', groups: [], failures: [], error: '' },
+      listeners: new Set(),
+      source: null,
+      inflight: null,
+      generation: 0,
+      getSnapshot() { return this.state },
+      subscribe(listener) {
+        this.listeners.add(listener)
+        return () => { this.listeners.delete(listener) }
+      },
+      set(state) {
+        this.state = state
+        for (const listener of [...this.listeners]) listener()
+      },
+      attach(source) {
+        if (this.source === null) this.source = source
+      },
+      detach() {
+        this.generation += 1
+        this.source = null
+        this.inflight = null
+        this.set({ status: 'idle', groups: [], failures: [], error: '' })
+      },
+      /** 读目录；`force` 用于刷新（读的过程中保留上一份目录可用）。 */
+      async load(force = false) {
+        if (this.source === null || (!force && this.state.status === 'ready')) return undefined
+        if (this.inflight !== null) return this.inflight
+        const generation = this.generation
+        this.set({ ...this.state, status: 'loading', error: '' })
+        this.inflight = (async () => {
+          try {
+            const response = await this.source.modelCatalog()
+            if (generation !== this.generation) return
+            if (response.ok) {
+              this.set({ status: 'ready', groups: response.value?.groups ?? [], failures: response.value?.failures ?? [], error: '' })
+            } else {
+              this.set({ ...this.state, status: 'error', error: `${response.error?.code ?? ''} ${response.error?.message ?? ''}`.trim() })
+            }
+          } catch (error) {
+            if (generation !== this.generation) return
+            this.set({ ...this.state, status: 'error', error: error instanceof Error ? error.message : String(error) })
+          } finally {
+            if (generation === this.generation) this.inflight = null
+          }
+        })()
+        return this.inflight
+      },
+      /** 模型配置变了：有人在看就重读，否则标记过期，下次挂载再读。 */
+      refresh() {
+        if (this.listeners.size > 0) return this.load(true)
+        this.set({ ...this.state, status: 'idle' })
+      },
+      /** 换了宿主代际（重连）：目录值作废后重读。 */
+      reset() {
+        this.generation += 1
+        this.inflight = null
+        this.set({ status: 'idle', groups: [], failures: [], error: '' })
+        if (this.listeners.size > 0) return this.load(true)
+      },
     }
 
     /**
@@ -276,6 +393,65 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * 一条路由的模型选择框：第一项「跟随会话模型」，其余按提供方分组，
+     * 与对话里的模型选择器同源。配置里的路由不在目录中（已下线，或目录
+     * 还没读到）时补一项原样显示，不会被悄悄改掉。目录服务不在场或读取
+     * 失败时退回手填（失败可重试）。
+     */
+    function ModelPicker({ value, name, onChange, disabled, chained, t }) {
+      const snapshot = useSyncExternalStore(
+        listener => catalog.subscribe(listener),
+        () => catalog.getSnapshot(),
+        () => catalog.getSnapshot(),
+      )
+      useEffect(() => { catalog.load() }, [])
+
+      if (catalog.source === null || snapshot.status === 'error') {
+        return h('div', { style: css.fields },
+          snapshot.status === 'error' && h('p', { style: css.error, role: 'alert' },
+            t('catalogFailed'), snapshot.error,
+            h('button', { type: 'button', style: css.linkBtn, onClick: () => catalog.load() }, t('retry'))),
+          h(RouteFields, { value, name, onChange, disabled, chained, t }),
+        )
+      }
+
+      const listed = new Map()
+      let currentKey = null
+      const groups = []
+      for (const group of snapshot.groups ?? []) {
+        const options = (group.models ?? []).map(model => {
+          const key = `m${listed.size}`
+          listed.set(key, { provider: group.id, model: model.id })
+          if (group.id === value.provider && model.id === value.model) currentKey = key
+          return h('option', { key, value: key }, model.name || model.id)
+        })
+        if (options.length > 0) groups.push(h('optgroup', { key: group.id, label: group.name || group.id }, options))
+      }
+      // 配置里的路由不在目录中：以 'current' 这一原样显示的项保持选中
+      const concrete = follows(value) ? null : (currentKey ?? 'current')
+      const pick = key => {
+        if (key === INHERIT_KEY) onChange({ provider: INHERIT, model: '' })
+        else if (listed.has(key)) onChange(listed.get(key))
+      }
+      const notes = []
+      if (concrete !== null && !listed.has(concrete)) {
+        const route = `${value.provider} / ${value.model}`
+        notes.push(h('option', { key: 'current', value: concrete },
+          snapshot.status === 'ready' ? t('notListed').replace('{route}', route) : route))
+      }
+      if (snapshot.status === 'loading') notes.push(h('option', { key: 'loading', disabled: true }, t('catalogLoading')))
+      else if (snapshot.status === 'ready' && listed.size === 0) notes.push(h('option', { key: 'empty', disabled: true }, t('catalogEmpty')))
+      const off = disabled || chained
+      return h('div', { style: css.fields },
+        h('select', {
+          value: concrete ?? INHERIT_KEY, disabled: off, 'aria-label': `${name} ${t('model')}`,
+          style: off ? { ...css.select, opacity: 0.55 } : css.select,
+          onChange: e => pick(e.target.value),
+        }, [h('option', { value: INHERIT_KEY }, t('inherit')), ...notes, ...groups]),
+      )
+    }
+
+    /**
      * 共享的路由表编辑面板：值 / 保存由三个数据通道各自提供。
      * @param cacheKey 草稿缓存键（一个入口一份，三个入口互不串）。
      * @param section 服务端当前值（{fallback,routes}，plain）；undefined 表示
@@ -291,6 +467,8 @@ window.__ModuleLoader__.load({
       const base = section === undefined ? null : cloneAll(section)
       const [state, setState] = useState(null)
       const [status, setStatus] = useState({ kind: 'idle' })
+      const [tab, setTab] = useState(() => lastTab)
+      const [tabId] = useState(() => `yushe-agent-kit-tabs-${++tabSeq}`)
       const view = base === null ? null
         : (state !== null && allEqual(state.base, base) ? state : restore(cacheKey, base))
 
@@ -341,50 +519,79 @@ window.__ModuleLoader__.load({
         : statusLine(t('chainKept').replace('{n}', String(route.candidates.length)), css.hint))
       const domains = t('domains')
 
+      const selectTab = next => { lastTab = next; setTab(next) }
+      const tabButton = (key, label, marked) => h('button', {
+        key, type: 'button', role: 'tab', id: `${tabId}-${key}`, 'aria-selected': tab === key,
+        'aria-controls': `${tabId}-panel`, tabIndex: tab === key ? 0 : -1,
+        style: { ...css.tab, ...(tab === key ? css.tabActive : {}) },
+        onClick: () => selectTab(key),
+        onKeyDown: event => {
+          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+          const next = tab === 'general' ? 'presets' : 'general'
+          event.preventDefault()
+          selectTab(next)
+          document.getElementById(`${tabId}-${next}`)?.focus()
+        },
+      }, label, marked ? h(React.Fragment, null,
+        h('span', { style: css.dot, 'aria-hidden': 'true' }, '●'),
+        h('span', { style: css.hidden }, `（${t('dirtyHint')}）`)) : null)
+      const picker = (route, name, apply) => h(ModelPicker, {
+        value: route, name, t, disabled: locked, chained: chainOf(route) !== undefined, onChange: apply,
+      })
+
+      // 每页各自标记未保存的修改：在另一页改了什么，页签上看得见
+      const generalDirty = !sameRoute(draft.fallback, view.base.fallback) || !sameChain(draft.fallback, view.base.fallback)
+      const presetsDirty = !routesEqual(draft.routes, view.base.routes)
+
+      const general = h('div', { style: css.block, role: 'group', 'aria-label': t('fallback') },
+        h('div', { style: css.head },
+          h('span', { style: { ...css.badge, fontWeight: 600 } }, t('fallback')),
+        ),
+        picker(draft.fallback, t('fallback'),
+          next => patch(current => ({ ...current, fallback: { ...current.fallback, ...next } }))),
+        statusLine(t('fallbackHint'), css.hint),
+        chainNote(draft.fallback),
+      )
+      const presets = draft.routes.length === 0
+        ? statusLine(t('noRoutes'), css.hint)
+        : draft.routes.map((route, i) => {
+          const label = route.preset || route.tool || `#${i + 1}`
+          return h('div', {
+            key: `${route.tool}:${i}`, style: i === 0 ? css.block : css.blockDivided,
+            role: 'group', 'aria-label': label,
+          },
+          h('div', { style: css.head },
+            h('span', { style: css.badge, title: route.tool }, label),
+            domains?.[route.preset] === undefined ? null : h('span', null, domains[route.preset]),
+            h('label', { style: css.row },
+              h('input', {
+                type: 'checkbox', checked: route.enabled, disabled: locked, title: t('enabledHint'),
+                onChange: e => patch(current => ({
+                  ...current,
+                  routes: current.routes.map((r, j) => (j === i ? { ...r, enabled: e.target.checked } : r)),
+                })),
+              }),
+              t('enabled')),
+          ),
+          picker(route, label, next => patch(current => ({
+            ...current,
+            routes: current.routes.map((r, j) => (j === i ? { ...r, ...next } : r)),
+          }))),
+          chainNote(route),
+          )
+        })
+
       return h('div', { style: css.panel },
         h(heading, { style: heading === 'h2' ? css.title : css.cardTitle }, title),
         h('p', { style: css.desc }, desc),
+        h('div', { style: css.tabs, role: 'tablist', 'aria-label': title },
+          tabButton('general', t('tabGeneral'), generalDirty),
+          tabButton('presets', t('tabPresets'), presetsDirty),
+        ),
+        h('div', { role: 'tabpanel', id: `${tabId}-panel`, 'aria-labelledby': `${tabId}-${tab}` },
+          tab === 'general' ? general : presets),
         h('p', { style: css.hint }, t('rules')),
         writable === false && statusLine(t('readonly'), css.status, 'status'),
-        h('div', { style: css.block, role: 'group', 'aria-label': t('fallback') },
-          h('div', { style: css.head },
-            h('span', { style: { ...css.badge, fontWeight: 600 } }, t('fallback')),
-          ),
-          h(RouteFields, {
-            value: draft.fallback, name: t('fallback'), t,
-            disabled: locked, chained: chainOf(draft.fallback) !== undefined,
-            onChange: next => patch(current => ({ ...current, fallback: { ...current.fallback, ...next } })),
-          }),
-          statusLine(t('fallbackHint'), css.hint),
-          chainNote(draft.fallback),
-        ),
-        draft.routes.map((route, i) => {
-          const label = route.preset || route.tool || `#${i + 1}`
-          return h('div', { key: `${route.tool}:${i}`, style: css.block, role: 'group', 'aria-label': label },
-            h('div', { style: css.head },
-              h('span', { style: css.badge, title: route.tool }, label),
-              domains?.[route.preset] === undefined ? null : h('span', null, domains[route.preset]),
-              h('label', { style: css.row },
-                h('input', {
-                  type: 'checkbox', checked: route.enabled, disabled: locked, title: t('enabledHint'),
-                  onChange: e => patch(current => ({
-                    ...current,
-                    routes: current.routes.map((r, j) => (j === i ? { ...r, enabled: e.target.checked } : r)),
-                  })),
-                }),
-                t('enabled')),
-            ),
-            h(RouteFields, {
-              value: route, name: label, t,
-              disabled: locked, chained: chainOf(route) !== undefined,
-              onChange: next => patch(current => ({
-                ...current,
-                routes: current.routes.map((r, j) => (j === i ? { ...r, ...next } : r)),
-              })),
-            }),
-            chainNote(route),
-          )
-        }),
         h('div', { style: css.actions },
           h('button', {
             type: 'button',
@@ -522,6 +729,24 @@ window.__ModuleLoader__.load({
                 }, props => h(SettingsSection, { ...props, form, t }))
               })
             } catch { /* configForms 不可用：两个入口缺席 */ }
+          })
+
+          // 模型目录：与对话里的模型选择器同源（`remote.session.modelCatalog()`）。
+          // `remote.session` 命名空间与本插件并列装配，官方做法是在使用时经
+          // scoped inject 取；取不到时选择框退回手填，三个入口不受影响。
+          ctx.inject(['remote', 'remote.session'], (scope) => {
+            let session
+            try { session = scope.remote?.session } catch { session = undefined }
+            if (session === undefined || typeof session.modelCatalog !== 'function') return
+            catalog.attach({ modelCatalog: () => session.modelCatalog() })
+            const offs = []
+            for (const event of ['llm/adapters-updated', 'llm/models-updated', 'settings/document-updated']) {
+              try { offs.push(scope.remote.$on(event, () => catalog.refresh())) } catch { /* 该事件未转发 */ }
+            }
+            if (typeof ctx.on === 'function') ctx.on('connection/reset', () => catalog.reset())
+            if (typeof scope.effect === 'function') {
+              scope.effect(() => () => { for (const off of offs) off(); catalog.detach() }, 'yushe-agent-kit: model catalog')
+            }
           })
 
           // A 通道：详情页卡片。先探测自建 route（404 = 配置中心行禁用或非
