@@ -550,16 +550,18 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
     let listSeq = 0
     const { createPortal } = require('react-dom')
 
-    /** 触屏判定：主输入是触摸 / 无悬停，或这次会话里碰过屏幕。 */
+    /** 触屏判定：主输入是触摸 / 无悬停，或这次会话里碰过屏幕。监听在 apply
+     * 里装好（见 armTouch），第一次点按之前就在了。 */
     const TOUCH_QUERY = '(hover: none), (pointer: coarse)'
     let touched = false
-    let touchArmed = false
-    const touchUI = () => {
-      if (!touchArmed) {
-        touchArmed = true
-        window.addEventListener('touchstart', () => { touched = true }, { capture: true, passive: true })
+    const touchUI = () => touched || window.matchMedia?.(TOUCH_QUERY)?.matches === true
+    const armTouch = () => {
+      const mark = () => { touched = true }
+      window.addEventListener('touchstart', mark, { capture: true, passive: true })
+      return () => {
+        window.removeEventListener('touchstart', mark, { capture: true })
+        touched = false
       }
-      return touched || window.matchMedia?.(TOUCH_QUERY)?.matches === true
     }
     /** 下一帧执行（没有 requestAnimationFrame 的环境退回定时器）。 */
     const nextFrame = callback => (typeof requestAnimationFrame === 'function'
@@ -587,15 +589,22 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
      *   列表的最大高度。
      */
     const measureAnchor = box => {
-      const rect = box.getBoundingClientRect()
       const vv = window.visualViewport
+      // WebKit 的 client 坐标以可视视口原点计，而 position: fixed 以版面原点计
+      // （宿主菜单同样折算）：把量到的矩形统一挪到版面原点
+      const webkit = typeof window.CSS !== 'undefined' && typeof window.CSS.supports === 'function'
+        && window.CSS.supports('-webkit-backdrop-filter', 'none')
+      const shift = webkit && vv !== undefined ? { x: vv.offsetLeft, y: vv.offsetTop } : { x: 0, y: 0 }
+      const toLayout = bounds => (shift.x === 0 && shift.y === 0 ? bounds
+        : { ...bounds, top: bounds.top + shift.y, bottom: bounds.bottom + shift.y, left: bounds.left + shift.x, right: bounds.right + shift.x })
+      const rect = toLayout(box.getBoundingClientRect())
       const clip = vv === undefined
         ? { top: 0, bottom: window.innerHeight, left: 0, right: window.innerWidth }
         : { top: vv.offsetTop, bottom: vv.offsetTop + vv.height, left: vv.offsetLeft, right: vv.offsetLeft + vv.width }
       for (let node = box.parentElement; node !== null && node !== document.body; node = node.parentElement) {
         const style = getComputedStyle(node)
         if (!/(auto|scroll|hidden|clip)/.test(`${style.overflowY} ${style.overflowX}`)) continue
-        const bounds = node.getBoundingClientRect()
+        const bounds = toLayout(node.getBoundingClientRect())
         clip.top = Math.max(clip.top, bounds.top)
         clip.bottom = Math.min(clip.bottom, bounds.bottom)
         clip.left = Math.max(clip.left, bounds.left)
@@ -604,7 +613,13 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
       const below = clip.bottom - rect.bottom
       const above = rect.top - clip.top
       const up = below < POPUP_ROOM && above > below
-      const list = Math.max(72, Math.min(320, Math.floor((up ? above : below) - POPUP_CHROME - 8)))
+      // 列表最长到那一侧看得见的高度；再按可视区总高封顶（按钮被键盘盖住时
+      // 浮层整块被夹进可视区，不能比可视区还高）
+      const list = Math.max(72, Math.min(
+        320,
+        Math.floor((up ? above : below) - POPUP_CHROME - 8),
+        Math.floor(clip.bottom - clip.top - 8 - POPUP_CHROME),
+      ))
       const height = POPUP_CHROME + list
       const clamp = (value, low, high) => Math.min(Math.max(value, low), Math.max(high, low))
       return {
@@ -758,8 +773,6 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
           'aria-haspopup': 'dialog', 'aria-expanded': open, 'aria-controls': open ? ids.popup : undefined,
           'aria-label': `${name} ${t('model')}：${selected?.label ?? selected?.title ?? ''}`,
           style: disabled ? { ...css.trigger, opacity: 0.55 } : css.trigger,
-          // 展开时按住按钮不抢焦点：否则搜索框一失焦浮层先收起，随后的 click 又把它打开
-          onMouseDown: open ? event => event.preventDefault() : undefined,
           onClick: event => (open ? close(true) : openMenu(event)),
         }, h('span', { style: css.triggerLabel }, selected?.label ?? selected?.title), caret),
         open && anchor !== null ? createPortal(h('div', {
@@ -1197,6 +1210,12 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
     return {
       inject: [],
       apply(ctx) {
+        // 记录这次会话里是否碰过屏幕：触屏上展开下拉时不自动聚焦搜索框。
+        // 不依赖任何服务，装上插件就生效，第一次点按之前就在了。
+        if (typeof ctx.effect === 'function' && typeof window?.addEventListener === 'function') {
+          ctx.effect(() => armTouch(), 'yushe-agent-kit: touch tracking')
+        }
+
         // 每个 optional 依赖各走一个 scoped inject（modsearch 模式）：闭包只在
         // 服务存在时运行，缺服务时这段代码不执行，入口自动缺席。
         if (typeof ctx.inject !== 'function') return
