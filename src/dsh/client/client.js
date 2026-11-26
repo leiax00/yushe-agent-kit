@@ -66,6 +66,7 @@ window.__ModuleLoader__.load({
         retry: '重试',
         notListedSuffix: '（不在当前模型目录中）',
         searchModels: '搜索模型',
+        clearSearch: '清除搜索',
         pickModel: '选择模型',
         noMatch: '没有匹配的模型',
         filterAgents: '筛选 Agent 预设',
@@ -77,7 +78,6 @@ window.__ModuleLoader__.load({
         fallback: '通用默认路由',
         fallbackHint: '通用 subagent 未另行指定模型时使用',
         inherit: '跟随会话模型',
-        inheritNote: '不指定模型，跟随发起派发的会话',
         inheritHint: '不指定模型，跟随发起派发的会话所用的模型',
         provider: '提供方',
         model: '模型',
@@ -116,6 +116,7 @@ window.__ModuleLoader__.load({
         retry: 'Retry',
         notListedSuffix: ' (not in the current model catalog)',
         searchModels: 'Search models',
+        clearSearch: 'Clear search',
         pickModel: 'Choose a model',
         noMatch: 'No matching model',
         filterAgents: 'Filter agent presets',
@@ -127,7 +128,6 @@ window.__ModuleLoader__.load({
         fallback: 'Generic default',
         fallbackHint: 'Used by the generic subagent unless it picks a model itself',
         inherit: 'Follow session model',
-        inheritNote: 'Names no model; follows the session that spawns it',
         inheritHint: 'Name no model; follow the model of the session that spawns',
         provider: 'Provider',
         model: 'Model',
@@ -205,34 +205,55 @@ window.__ModuleLoader__.load({
       field: { flex: '1 1 240px', minWidth: 200, maxWidth: 480, position: 'relative' },
       // 卡片里选择框贴底：同一行两张卡片等高，简介长短不一时两个选择框仍然对齐
       cardPicker: { marginTop: 'auto' },
-      // 浮层：顶上一条搜索框，下面是候选列表，宽度严格等于选择框。底色取
-      // 宿主下拉菜单的材质色（--dsw-menu-surface-fill，皮肤也沿用它），同一
-      // 色叠四层把不透明度提到 99%——皮肤会把面板各层底色改成半透明，单层
-      // 会透出后面的内容；描边与投影同宿主菜单（--dsw-elevation-prominent）。
+      // 浮层：顶上一条搜索框，下面是按提供方分组的候选列表，宽度严格等于
+      // 选择框。卡片、搜索行、分组小标题与选项的尺寸配色都对照会话里的模型
+      // 选择器（ui-model-selection）与宿主菜单卡片。底色取宿主下拉菜单的
+      // 材质色（--dsw-menu-surface-fill，皮肤也沿用它），同一色叠四层把不
+      // 透明度提到 99%——皮肤会把面板各层底色改成半透明，单层会透出后面的
+      // 内容；描边与投影同宿主菜单（--dsw-elevation-prominent）。
       popover: {
-        position: 'fixed', zIndex: 1001, display: 'grid', gap: 6, padding: 6, boxSizing: 'border-box',
+        position: 'fixed', zIndex: 1001, display: 'grid', padding: 4, boxSizing: 'border-box',
         backgroundImage: MENU_FILL_3, backgroundColor: MENU_FILL,
         border: 0,
         borderRadius: 'var(--dsw-radius-md, 8px)',
         boxShadow: 'var(--dsw-elevation-prominent, 0 0 0 0.5px rgba(128,128,128,.3), 0 8px 24px rgba(0,0,0,.18))',
+        color: 'var(--dsw-alias-label-primary, inherit)',
       },
+      // 搜索行：无边框，靠占位文字与光标示意，同会话选择器
+      searchRow: { position: 'relative', margin: '2px 0 3px' },
+      // 只写 padding 的各边（有搜索词时右边给清除按钮让位），简写与单边混用 React 会告警
       search: {
-        height: 30, boxSizing: 'border-box', width: '100%', padding: '0 12px',
-        border: '0.5px solid var(--dsw-alias-border-l4, rgba(128,128,128,.4))',
-        borderRadius: 'var(--dsw-radius-md, 8px)', background: 'var(--dsw-alias-bg-layer-3, transparent)',
-        fontFamily: 'inherit', fontSize: 13, lineHeight: 1.5, color: 'var(--dsw-alias-label-primary, inherit)',
+        boxSizing: 'border-box', width: '100%', height: 28, paddingTop: 0, paddingBottom: 0, paddingLeft: 7, paddingRight: 7,
+        border: 0, borderRadius: 'var(--dsw-radius-md, 8px)', background: 'transparent',
+        fontFamily: 'inherit', fontSize: 12, lineHeight: 'normal', color: 'var(--dsw-alias-label-primary, inherit)',
+      },
+      searchClear: {
+        position: 'absolute', top: '50%', right: 4, transform: 'translateY(-50%)',
+        display: 'grid', placeItems: 'center', width: 24, height: 24, padding: 0,
+        border: 'none', borderRadius: '50%', background: 'transparent',
+        color: 'var(--dsw-alias-label-secondary, inherit)', cursor: 'pointer',
       },
       list: { listStyle: 'none', margin: 0, padding: 0, maxHeight: 320, overflowY: 'auto' },
-      // 候选两行：上行模型名，下行账号（提供方）与模型标识
-      option: {
-        display: 'grid', gap: 1, padding: '5px 10px', borderRadius: 'var(--dsw-radius-sm, 6px)',
-        cursor: 'pointer', color: 'var(--dsw-alias-label-primary, inherit)',
-      },
-      optionTitle: { fontSize: 13, lineHeight: '20px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
-      optionDetail: {
-        fontSize: 12, lineHeight: '16px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+      // 分组：提供方（账号）小标题吸顶，下面每个模型一行
+      group: { marginTop: 3 },
+      groupHead: {
+        position: 'sticky', top: 0, zIndex: 1, padding: '4px 7px 2px',
+        fontSize: 11, lineHeight: '16px', fontWeight: 500,
         color: 'var(--dsw-alias-label-tertiary, inherit)',
+        // 常态与卡片同色看不出接缝；吸顶时盖住从下面滚过的选项
+        backgroundImage: MENU_FILL_3, backgroundColor: MENU_FILL,
       },
+      groupList: { listStyle: 'none', margin: 0, padding: 0 },
+      // 选项：模型名一行，选中项右侧对勾
+      option: {
+        display: 'flex', alignItems: 'center', gap: 6, minHeight: 34, padding: '5px 7px',
+        borderRadius: 'var(--dsw-radius-md, 8px)', cursor: 'pointer',
+      },
+      optionTitle: {
+        flex: '1 1 0', minWidth: 0, fontSize: 13, lineHeight: '18px', fontWeight: 400,
+        whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+      },
+      check: { display: 'grid', placeItems: 'center', flex: '0 0 14px' },
       optionActive: { background: 'var(--dsw-alias-interactive-bg-hover, rgba(128,128,128,.15))' },
       note: { padding: '8px 10px', fontSize: 12, lineHeight: 1.5, color: 'var(--dsw-alias-label-tertiary, inherit)' },
       // Agent 卡片：能放得下就一行两张（设置面板的内容列约 564px），窄容器自动退回一张
@@ -288,6 +309,8 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
 .yak-tabLabel{position:relative}
 .yak-tabLabel[data-marked]::after{content:"";position:absolute;top:50%;left:100%;width:6px;height:6px;margin:-3px 0 0 6px;border-radius:50%;background:currentColor}
 @media (prefers-reduced-motion:reduce){.yak-tabs[data-pill]::before,.yak-tab{transition:none}}
+.yak-search::placeholder{color:var(--dsw-alias-label-caption,var(--dsw-alias-label-tertiary,inherit))}
+.yak-search:focus{outline:none}
 `
 
     /**
@@ -574,8 +597,13 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
 
     /** 浮层像样的高度：下面放不下这么多、上面更宽敞时向上展开。 */
     const POPUP_ROOM = 400
-    /** 浮层里列表之外的高度：搜索框、间距、内边距；定高度时另留 8px 余量。 */
-    const POPUP_CHROME = 56
+    /** 浮层里列表之外的高度：搜索行、间距、内边距；定高度时另留 8px 余量。 */
+    const POPUP_CHROME = 48
+    /** 选项右侧的对勾、搜索框里的清除，与会话里的模型选择器同一形制（内联 SVG，只用 currentColor）。 */
+    const CHECK_ICON = h('svg', { viewBox: '0 0 16 16', width: 14, height: 14, fill: 'none', 'aria-hidden': 'true' },
+      h('path', { d: 'M3 8.5l3.2 3.2L13 5', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' }))
+    const CLOSE_ICON = h('svg', { viewBox: '0 0 16 16', width: 12, height: 12, fill: 'none', 'aria-hidden': 'true' },
+      h('path', { d: 'M4 4l8 8M12 4l-8 8', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' }))
 
     /**
      * 触发按钮此刻在版面里的位置，换算成浮层的落点（版面视口坐标，与
@@ -648,10 +676,12 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
      * 接着从按钮的位置走向下一个控件。Escape 就地处理，不冒泡给面板（面板
      * 只在事件没被处理时才关闭）。
      *
-     * 候选每项两行：上行 `title`（模型名），下行 `detail`（账号与模型标识，
-     * 可省略）。`label` 是选择框上的文字，缺省同 `title`。
+     * 候选按提供方（账号）分组：小标题吸顶，下面每个模型一行，选中的那一行
+     * 右侧一个对勾——与会话里的模型选择器同一套排布。`group` 相同的相邻项
+     * 归为一组，没有 `group` 的项（「跟随会话模型」等）自成一行。`label` 是
+     * 选择框上的文字，缺省同 `title`。
      *
-     * @param options [{ key, title, detail?, label?, search, route }]：`search`
+     * @param options [{ key, title, group?, label?, search, route }]：`search`
      *   是已转小写的匹配串；`route` 为 null 的项只是占位（当前值不在目录
      *   中），不可选。
      * @param note 候选之外的一行说明（目录读取中 / 为空）；无匹配时显示
@@ -767,6 +797,18 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
       }, [open, disabled])
 
       const caret = h('span', { style: css.caret, 'aria-hidden': 'true' }, '▾')
+      // 一个候选一行：模型名在左，选中项右侧对勾
+      const optionRow = ({ option, index }) => h('li', {
+        key: option.key,
+        id: `${ids.list}-${option.key}`, role: 'option',
+        'aria-selected': option.key === value, 'data-active': index === active ? 'true' : undefined,
+        title: option.title,
+        style: { ...css.option, ...(index === active ? css.optionActive : {}) },
+        onMouseEnter: () => setActive(index),
+        onClick: () => choose(option),
+      },
+      h('span', { style: css.optionTitle }, option.title),
+      h('span', { style: css.check, 'aria-hidden': 'true' }, option.key === value ? CHECK_ICON : null))
       return h('div', { ref: boxRef, style: css.field },
         h('button', {
           ref: triggerRef, type: 'button', disabled, title: selected?.label ?? selected?.title,
@@ -814,29 +856,38 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
             ...css.popover, outline: 'none', left: anchor.left, width: anchor.width, top: anchor.top,
           },
         },
-        h('input', {
-          ref: searchRef,
-          type: 'text', role: 'searchbox', autoFocus: !touch, value: query, placeholder: t('searchModels'),
-          spellCheck: false, style: css.search, 'aria-label': t('searchModels'), 'aria-controls': ids.list,
-          'aria-activedescendant': shown[active] === undefined ? undefined : `${ids.list}-${shown[active].key}`,
-          onChange: e => { setQuery(e.target.value); setActive(-1) },
-        }),
+        h('div', { style: css.searchRow },
+          h('input', {
+            ref: searchRef, className: 'yak-search',
+            type: 'text', role: 'searchbox', autoFocus: !touch, value: query, placeholder: t('searchModels'),
+            spellCheck: false, style: query === '' ? css.search : { ...css.search, paddingRight: 30 },
+            // 占位文字靠样式表里的 .yak-search::placeholder 上色
+            'aria-label': t('searchModels'), 'aria-controls': ids.list,
+            'aria-activedescendant': shown[active] === undefined ? undefined : `${ids.list}-${shown[active].key}`,
+            onChange: e => { setQuery(e.target.value); setActive(-1) },
+          }),
+          (query === '' ? null : h('button', {
+            type: 'button', style: css.searchClear, title: t('clearSearch'), 'aria-label': t('clearSearch'),
+            onClick: () => { setQuery(''); setActive(-1); searchRef.current?.focus() },
+          }, CLOSE_ICON)),
+        ),
         h('ul', {
           role: 'listbox', id: ids.list, 'aria-label': `${name} ${t('model')}`,
           // 列表最多长到那一侧看得见的高度，软键盘弹出后剩下的空间也放得下
           style: { ...css.list, maxHeight: anchor.list },
         },
-        shown.map((option, index) => h('li', {
-          key: option.key,
-          id: `${ids.list}-${option.key}`, role: 'option',
-          'aria-selected': option.key === value, 'data-active': index === active ? 'true' : undefined,
-          title: option.detail ? `${option.title} — ${option.detail}` : option.title,
-          style: { ...css.option, ...(index === active ? css.optionActive : {}) },
-          onMouseEnter: () => setActive(index),
-          onClick: () => choose(option),
-        },
-        h('span', { style: { ...css.optionTitle, fontWeight: option.key === value ? 600 : 400 } }, option.title),
-        option.detail ? h('span', { style: css.optionDetail }, option.detail) : null)),
+        // 相邻的同组候选归为一段；没有组的候选项自成一段
+        shown.reduce((segments, option, index) => {
+          const last = segments.at(-1)
+          const rows = [{ option, index }]
+          if (option.group !== undefined && last !== undefined && last.group === option.group) last.rows.push(...rows)
+          else segments.push({ group: option.group, rows })
+          return segments
+        }, []).map((segment, n) => (segment.group === undefined
+          ? segment.rows.map(optionRow)
+          : h('li', { key: `group:${n}`, role: 'group', 'aria-labelledby': `${ids.list}-group-${n}`, style: css.group },
+            h('span', { id: `${ids.list}-group-${n}`, style: css.groupHead }, segment.group),
+            h('ul', { role: 'presentation', style: css.groupList }, segment.rows.map(optionRow))))),
         shown.length === 0
           ? h('li', { role: 'presentation', style: css.note }, needle === '' ? (note ?? t('noMatch')) : t('noMatch'))
           : (note === null ? null : h('li', { role: 'presentation', style: css.note }, note)),
@@ -868,20 +919,20 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
         // 提供方名称即账号（按账号接入的提供方，名称里就是账号）
         const account = group.name || group.id
         for (const model of group.models ?? []) {
-          const title = model.name || model.id
           rows.push({
             key: `m${rows.length}`,
-            title,
-            // 第二行：账号在前；模型标识与名称只是大小写不同时不再重复
-            detail: [account, model.id.toLowerCase() === title.toLowerCase() ? null : model.id].filter(Boolean).join(' · '),
+            title: model.name || model.id,
+            // 提供方名称即账号：列表按它分组
+            group: account,
             search: `${model.name ?? ''} ${model.id} ${account} ${group.id}`.toLowerCase(),
             route: { provider: group.id, model: model.id },
           })
         }
       }
       const current = rows.find(row => row.route.provider === value.provider && row.route.model === value.model)
+      // 「跟随会话模型」不属于任何提供方：排在最前，自成一行
       const follow = {
-        key: INHERIT_KEY, title: t('inherit'), detail: t('inheritNote'),
+        key: INHERIT_KEY, title: t('inherit'),
         search: `${t('inherit')} inherit follow session 跟随 会话`.toLowerCase(),
         route: { provider: INHERIT, model: '' },
       }
@@ -891,7 +942,6 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
         key: 'current',
         label: `${value.provider} / ${value.model}${notListed}`,
         title: value.model,
-        detail: `${value.provider}${notListed}`,
         search: `${value.provider} ${value.model}`.toLowerCase(),
         route: null,
       }]
