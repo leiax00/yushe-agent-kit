@@ -88,7 +88,12 @@ export const Config: z<KitConfigInput> = z.object({
 export function apply(ctx: ConfigRowContext, config: KitConfigInput = {} as KitConfigInput): void {
   const entryId = ctx.fiber?.entry?.options?.id ?? name
 
-  /** Project the row's live config (volatile proxies unwrapped) into the snapshot. */
+  /**
+   * Project the row's live config into the snapshot. `unwrapVolatile` walks
+   * the whole tree: the volatile references sit two levels down
+   * (`presets.fallback`, `presets.routes`), and a reference left in place
+   * neither iterates nor serializes.
+   */
   const snapshot = (): KitConfigSnapshot => ({
     presets: unwrapVolatile(config?.presets ?? DEFAULT_KIT_CONFIG.presets) ?? DEFAULT_KIT_CONFIG.presets,
   })
@@ -113,6 +118,11 @@ export function apply(ctx: ConfigRowContext, config: KitConfigInput = {} as KitC
     if (args[0] !== entryId) return
     rebroadcast()
   })
+  // Every in-place volatile commit raises `loader/volatile-update` on this
+  // row's own context, whichever channel wrote (settings form, details-page
+  // route, a hand-edited profile patch). It is the direct signal: the
+  // settings event above only follows a re-read of the settings surface.
+  ctx.on('loader/volatile-update', rebroadcast)
 
   // Write channel for the details-page card; lives and dies with this row.
   if (typeof ctx.inject === 'function') {

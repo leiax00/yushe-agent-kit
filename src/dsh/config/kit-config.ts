@@ -77,10 +77,32 @@ export interface KitConfigService {
   subscribe(listener: (next: KitConfigSnapshot) => void): () => void
 }
 
-/** Read a volatile proxy or a plain value into its plain form. */
+/**
+ * Read a config value into its plain form, unwrapping every volatile
+ * reference at any depth.
+ *
+ * The Host hands a plugin its resolved Config with each `.volatile()` field
+ * (cosmokit `createVolatile`) replaced by a frozen `{ get() }` reference — at
+ * whatever nesting level the field sits. Such a reference is neither iterable
+ * nor serializable (it walks and stringifies as an empty object), so a plain
+ * object holding volatile children is NOT plain yet. The walk mirrors the
+ * Host's own `plainConfig`: a reference is replaced by its snapshot, arrays
+ * and objects are rebuilt around their unwrapped children.
+ */
+function toPlain(value: unknown): unknown {
+  if (typeof value === 'object' && value !== null && typeof (value as { get?: unknown }).get === 'function') {
+    return toPlain((value as { get(): unknown }).get())
+  }
+  if (Array.isArray(value)) return value.map(toPlain)
+  if (typeof value === 'object' && value !== null) {
+    return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, toPlain(child)]))
+  }
+  return value
+}
+
+/** Read a volatile reference or a plain value into its plain form (recursive). */
 export function unwrapVolatile<T>(value: T): T {
-  const live = value as { get?: () => T }
-  return typeof live?.get === 'function' ? live.get() : value
+  return toPlain(value) as T
 }
 
 /** Candidate chain of one route: the explicit `candidates` when present,

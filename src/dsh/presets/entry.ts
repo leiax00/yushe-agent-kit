@@ -22,6 +22,7 @@ import {
   type KitConfigService,
   type KitConfigSnapshot,
   type PresetFallbackRoute,
+  type PresetsConfigSection,
   type ResolvedRoute,
 } from '../config/kit-config.js'
 import { buildPresetDefinitions, type PresetDefinition, type ResolvedPresetsConfig } from './skeleton.js'
@@ -52,6 +53,8 @@ export async function apply(ctx: PresetsContext): Promise<void> {
   let current: KitConfigSnapshot = DEFAULT_KIT_CONFIG
   /** Currently held preset disposers; replaced on every re-registration. */
   let disposers: (() => Promise<void>)[] = []
+  /** Serialized section the held registrations were built from. */
+  let registeredKey = ''
 
   /**
    * Resolve one candidate chain into a single route. `inherit` wins the
@@ -75,8 +78,26 @@ export async function apply(ctx: PresetsContext): Promise<void> {
     return INHERIT
   }
 
+  /** The plain presets section of one snapshot (defaults when it carries none). */
+  const sectionOf = (snapshot: KitConfigSnapshot): PresetsConfigSection =>
+    unwrapVolatile(snapshot.presets) ?? DEFAULT_KIT_CONFIG.presets
+
+  /**
+   * Comparable form of one section: it decides whether a broadcast changes
+   * the presets. Key order is fixed and an absent candidate chain equals an
+   * empty one (the schema resolves an unset `candidates` to `[]`), so the
+   * built-in defaults compare equal to an untouched live config.
+   */
+  const sectionKey = (section: PresetsConfigSection): string => JSON.stringify({
+    fallback: { provider: section.fallback.provider, model: section.fallback.model, candidates: section.fallback.candidates ?? [] },
+    routes: (section.routes ?? []).map(line => ({
+      tool: line.tool, preset: line.preset, provider: line.provider, model: line.model,
+      enabled: line.enabled !== false, candidates: line.candidates ?? [],
+    })),
+  })
+
   /** Resolve the snapshot's section into the skeleton's input shape. */
-  const resolveSection = async (section: typeof current.presets): Promise<ResolvedPresetsConfig> => {
+  const resolveSection = async (section: PresetsConfigSection): Promise<ResolvedPresetsConfig> => {
     const llm = ctx.get?.('llm') as LlmProbe | undefined
     const fallback = await resolveRoute(llm, routeChain(section.fallback))
     const routes = []
@@ -86,10 +107,14 @@ export async function apply(ctx: PresetsContext): Promise<void> {
     return { fallback, routes }
   }
 
-  const register = async (): Promise<(() => Promise<void>)[]> => {
+  /** Build every preset definition one snapshot declares. */
+  const resolveDefinitions = async (snapshot: KitConfigSnapshot): Promise<readonly PresetDefinition[]> =>
+    buildPresetDefinitions(await resolveSection(sectionOf(snapshot)))
+
+  /** Register a resolved set; a definition the registry refuses is logged and skipped. */
+  const registerAll = async (definitions: readonly PresetDefinition[]): Promise<(() => Promise<void>)[]> => {
     const fresh: (() => Promise<void>)[] = []
-    const section = unwrapVolatile(current.presets) ?? DEFAULT_KIT_CONFIG.presets
-    for (const definition of buildPresetDefinitions(await resolveSection(section))) {
+    for (const definition of definitions) {
       try {
         fresh.push(await ctx.agentPresets.register(definition))
       } catch (error) {
@@ -98,27 +123,39 @@ export async function apply(ctx: PresetsContext): Promise<void> {
     }
     return fresh
   }
-  disposers = await register()
+
+  disposers = await registerAll(await resolveDefinitions(current))
+  registeredKey = sectionKey(sectionOf(current))
 
   // Serial re-registration: a burst of kitConfig updates collapses into one
-  // pass; an update arriving mid-pass runs another one right after. Old
-  // registrations are disposed before the new ones go live, so the preset
-  // ids never exist twice.
+  // pass; an update arriving mid-pass runs another one right after. The new
+  // set is resolved BEFORE the old registrations are disposed, and a
+  // snapshot equal to what is already registered causes no churn — so old
+  // registrations only ever make way for a set that is ready to take over.
   let rerunning = false
   let pending = false
   const reRegister = async (): Promise<void> => {
-    if (rerunning) {
-      pending = true
-      return
-    }
+    pending = true
+    if (rerunning) return
     rerunning = true
     try {
       while (pending) {
         pending = false
+        const snapshot = current
+        const key = sectionKey(sectionOf(snapshot))
+        if (key === registeredKey) continue
+        let definitions: readonly PresetDefinition[]
+        try {
+          definitions = await resolveDefinitions(snapshot)
+        } catch (error) {
+          ctx.logger?.warn(`yushe-agent-kit-presets: 路由解析失败，保留当前已注册的预设: ${String(error)}`)
+          continue
+        }
+        registeredKey = key
         const old = disposers
         disposers = []
         await Promise.allSettled(old.map(dispose => dispose()))
-        disposers = await register()
+        disposers = await registerAll(definitions)
       }
     } finally {
       rerunning = false
