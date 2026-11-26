@@ -29,7 +29,7 @@ window.__ModuleLoader__.load({
   id: '@leiax00/yushe-agent-kit',
   factory(require) {
     const React = require('react')
-    const { useCallback, useEffect, useState, useSyncExternalStore } = React
+    const { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } = React
 
     /** 本 bundle 的 npm 包名：详情页卡片座位按它分发。 */
     const BUNDLE_NAME = '@leiax00/yushe-agent-kit'
@@ -145,14 +145,6 @@ window.__ModuleLoader__.load({
         display: 'grid', gap: 8, padding: '12px 0',
         borderTop: '1px solid var(--dsw-alias-border-l3, rgba(128,128,128,.25))',
       },
-      tabs: { display: 'flex', gap: 4, borderBottom: '1px solid var(--dsw-alias-border-l3, rgba(128,128,128,.25))' },
-      tab: {
-        appearance: 'none', fontFamily: 'inherit', fontSize: 13, fontWeight: 400, lineHeight: 1.5, padding: '6px 10px', cursor: 'pointer',
-        border: 'none', borderBottom: '2px solid transparent', marginBottom: -1,
-        background: 'transparent', color: 'var(--dsw-alias-label-tertiary, inherit)',
-      },
-      tabActive: { color: 'var(--dsw-alias-label-primary, inherit)', borderBottom: '2px solid var(--dsw-alias-label-primary, currentColor)', fontWeight: 600 },
-      dot: { marginLeft: 6, fontSize: 10, lineHeight: 1 },
       hidden: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' },
       linkBtn: {
         appearance: 'none', fontFamily: 'inherit', fontSize: 13, padding: 0, margin: '0 0 0 8px', cursor: 'pointer',
@@ -218,6 +210,65 @@ window.__ModuleLoader__.load({
       status: { margin: 0, fontSize: 13, color: 'var(--dsw-alias-label-secondary, inherit)' },
       hint: { margin: 0, fontSize: 12, lineHeight: 1.6, color: 'var(--dsw-alias-label-tertiary, inherit)' },
       error: { margin: 0, fontSize: 13, color: 'var(--dsw-alias-label-error, inherit)' },
+    }
+
+    /**
+     * 页签栏：与设置里「Web 扩展」页的分段页签同一套画法——浅色轨道铺满
+     * 内容宽，页签等宽，高亮块是一枚随选中项滑动的浅色圆角块。hover /
+     * focus-visible / 伪元素 / 过渡内联样式写不了，所以样式以 <style> 元素
+     * 随编辑面板渲染，面板卸载即移除（dsh-doc 的组件局部样式做法）。
+     * 颜色取主题 token，暗色主题按宿主标记（body[data-ds-dark-theme]）把
+     * 高亮块换成半透明白、不带投影，与该页一致。系统强制高对比（Windows
+     * 高对比模式）下背景与投影都会被抹掉，选中项改用系统色描边，否则看不出
+     * 选的是哪个。类名带 yak- 前缀，不与宿主 / 其他插件撞名。
+     */
+    const TAB_CLASS = { tabs: 'yak-tabs', tab: 'yak-tab', label: 'yak-tabLabel' }
+    const TAB_PILL_RADIUS = 'calc(var(--dsw-radius-sm, 8px) - 1px)'
+    const TAB_CSS = `
+.yak-tabs{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:2px;padding:2px;border-radius:var(--dsw-radius-sm,8px);background:color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent)}
+.yak-tabs>*{position:relative;z-index:1}
+.yak-tab{appearance:none;flex:1 1 0;min-width:max-content;margin:0;padding:3px 12px;border:0;border-radius:${TAB_PILL_RADIUS};background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:14px;font-weight:500;line-height:18px;text-align:center;white-space:nowrap;cursor:pointer;transition:background-color .12s,color .12s}
+.yak-tab:hover:not(:disabled):not([data-active]),.yak-tab[data-active]{color:var(--dsw-alias-label-primary)}
+.yak-tabs:not([data-pill])>.yak-tab[data-active],.yak-tabs[data-pill]::before{background:var(--dsw-alias-bg-overlay,var(--dsw-alias-bg-layer-3));box-shadow:0 1px 2px #14141314}
+body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[data-ds-dark-theme] .yak-tabs[data-pill]::before{box-shadow:none;background:#ffffff24}
+.yak-tabs[data-pill]::before{content:"";position:absolute;top:0;left:0;width:var(--yak-pill-w,0px);height:var(--yak-pill-h,0px);transform:translate(var(--yak-pill-x,0px),var(--yak-pill-y,0px));border-radius:${TAB_PILL_RADIUS};pointer-events:none;transition:transform .24s cubic-bezier(.22,.61,.36,1),width .24s cubic-bezier(.22,.61,.36,1),height .24s cubic-bezier(.22,.61,.36,1)}
+@media (forced-colors:active){.yak-tab[data-active]{outline:2px solid Highlight;outline-offset:-3px}}
+.yak-tab:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.yak-tabLabel{position:relative}
+.yak-tabLabel[data-marked]::after{content:"";position:absolute;top:50%;left:100%;width:6px;height:6px;margin:-3px 0 0 6px;border-radius:50%;background:currentColor}
+@media (prefers-reduced-motion:reduce){.yak-tabs[data-pill]::before,.yak-tab{transition:none}}
+`
+
+    /**
+     * 把高亮块摆到当前页签上：按实际布局量（不按等宽推算——页签文案长短
+     * 不一、窄容器换行时仍然对得上），写成分组元素上的 CSS 变量。分组元素
+     * 还没有布局（面板尚未显示）时撤掉 data-pill，由当前页签自己着色，等
+     * 有了布局再量。两个盒子都按视口像素读，再折回分组元素自己的 CSS 像素：
+     * 面板带缩放动画打开时高亮块仍落在页签上。
+     */
+    const PILL_ATTR = 'data-pill'
+    const PILL_PROPERTIES = ['--yak-pill-x', '--yak-pill-y', '--yak-pill-w', '--yak-pill-h']
+    const placePill = group => {
+      if (group === null) return
+      const item = group.querySelector(':scope > [data-active]')
+      const box = group.getBoundingClientRect()
+      if (item === null || group.offsetWidth === 0 || box.width === 0) {
+        group.removeAttribute(PILL_ATTR)
+        for (const property of PILL_PROPERTIES) group.style.removeProperty(property)
+        return
+      }
+      const scale = box.width / group.offsetWidth
+      const itemBox = item.getBoundingClientRect()
+      const values = [
+        (itemBox.left - box.left) / scale - group.clientLeft,
+        (itemBox.top - box.top) / scale - group.clientTop,
+        itemBox.width / scale,
+        itemBox.height / scale,
+      ]
+      values.forEach((value, index) => {
+        group.style.setProperty(PILL_PROPERTIES[index], `${Math.round(value * 100) / 100}px`)
+      })
+      if (!group.hasAttribute(PILL_ATTR)) group.setAttribute(PILL_ATTR, '')
     }
 
     /** 行配置快照 {presets:{fallback,routes}} 里取出编辑面板操作的节。 */
@@ -655,10 +706,24 @@ window.__ModuleLoader__.load({
       const [status, setStatus] = useState({ kind: 'idle' })
       const [tab, setTab] = useState(() => lastTab)
       const [tabId] = useState(() => `yushe-agent-kit-tabs-${++tabSeq}`)
+      const tabsRef = useRef(null)
       const view = base === null ? null
         : (state !== null && allEqual(state.base, base) ? state : restore(cacheKey, base))
       const rosterSnapshot = useStore(roster)
       useEffect(() => { roster.load() }, [])
+      // 页签栏还没挂上（加载中 / 不可用）时不量
+      const tabsMounted = view !== null
+
+      useLayoutEffect(() => { placePill(tabsRef.current) }, [tab, tabsMounted])
+      // 轨道或页签的尺寸变了（字体到位、容器变宽变窄、窄到换行）重量一次
+      useLayoutEffect(() => {
+        const group = tabsRef.current
+        if (group === null || typeof ResizeObserver === 'undefined') return undefined
+        const observer = new ResizeObserver(() => { placePill(group) })
+        observer.observe(group)
+        for (const item of Array.from(group.children)) observer.observe(item)
+        return () => { observer.disconnect() }
+      }, [tabsMounted])
 
       useEffect(() => {
         // 服务端值变了：同一入口上基于旧值的草稿作废
@@ -706,30 +771,32 @@ window.__ModuleLoader__.load({
         ? null
         : statusLine(t('chainKept').replace('{n}', String(route.candidates.length)), css.hint))
       const domains = t('domains')
-
-      const selectTab = next => { lastTab = next; setTab(next) }
-      const tabButton = (key, label, marked) => h('button', {
-        key, type: 'button', role: 'tab', id: `${tabId}-${key}`, 'aria-selected': tab === key,
-        'aria-controls': `${tabId}-panel`, tabIndex: tab === key ? 0 : -1,
-        style: { ...css.tab, ...(tab === key ? css.tabActive : {}) },
-        onClick: () => selectTab(key),
-        onKeyDown: event => {
-          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-          const next = tab === 'general' ? 'presets' : 'general'
-          event.preventDefault()
-          selectTab(next)
-          document.getElementById(`${tabId}-${next}`)?.focus()
-        },
-      }, label, marked ? h(React.Fragment, null,
-        h('span', { style: css.dot, 'aria-hidden': 'true' }, '●'),
-        h('span', { style: css.hidden }, `（${t('dirtyHint')}）`)) : null)
-      const picker = (route, name, apply) => h(ModelPicker, {
-        value: route, name, t, disabled: locked, chained: chainOf(route) !== undefined, onChange: apply,
-      })
-
       // 每页各自标记未保存的修改：在另一页改了什么，页签上看得见
       const generalDirty = !sameRoute(draft.fallback, view.base.fallback) || !sameChain(draft.fallback, view.base.fallback)
       const presetsDirty = !routesEqual(draft.routes, view.base.routes)
+
+      const selectTab = next => { lastTab = next; setTab(next) }
+      const tabs = [
+        { key: 'general', label: t('tabGeneral'), marked: generalDirty },
+        { key: 'presets', label: t('tabPresets'), marked: presetsDirty },
+      ]
+      // 方向键在页签间循环（上下留给窄容器换行的情况），Home / End 跳到
+      // 两端；按键即选中，焦点跟着走
+      const onTabKeyDown = event => {
+        if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
+        const buttons = Array.from(event.currentTarget.querySelectorAll('[role="tab"]'))
+        const current = buttons.indexOf(event.target.closest('[role="tab"]'))
+        if (current < 0 || buttons.length === 0) return
+        event.preventDefault()
+        const next = event.key === 'Home' ? 0
+          : event.key === 'End' ? buttons.length - 1
+            : (current + (event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length
+        selectTab(tabs[next].key)
+        buttons[next]?.focus()
+      }
+      const picker = (route, name, apply) => h(ModelPicker, {
+        value: route, name, t, disabled: locked, chained: chainOf(route) !== undefined, onChange: apply,
+      })
 
       const general = h('div', { style: css.block, role: 'group', 'aria-label': t('fallback') },
         h('div', { style: css.head },
@@ -776,12 +843,20 @@ window.__ModuleLoader__.load({
         }))
 
       return h('div', { style: css.panel },
+        h('style', { 'data-yak': 'tabs' }, TAB_CSS),
         h(heading, { style: heading === 'h2' ? css.title : css.cardTitle }, title),
         h('p', { style: css.desc }, desc),
-        h('div', { style: css.tabs, role: 'tablist', 'aria-label': title },
-          tabButton('general', t('tabGeneral'), generalDirty),
-          tabButton('presets', t('tabPresets'), presetsDirty),
-        ),
+        h('div', {
+          ref: tabsRef, className: TAB_CLASS.tabs, role: 'tablist', 'aria-label': title, onKeyDown: onTabKeyDown,
+        }, tabs.map(({ key, label, marked }) => h('button', {
+          key, type: 'button', role: 'tab', id: `${tabId}-${key}`, className: TAB_CLASS.tab,
+          'aria-selected': tab === key, 'aria-controls': `${tabId}-panel`,
+          'data-active': tab === key ? 'true' : undefined,
+          tabIndex: tab === key ? 0 : -1,
+          onClick: () => selectTab(key),
+        }, h('span', { className: TAB_CLASS.label, 'data-marked': marked ? 'true' : undefined }, label,
+          // 本页有未保存的修改：文字后一枚圆点，不占布局（出现时文字不跳）
+          marked ? h('span', { style: css.hidden }, `（${t('dirtyHint')}）`) : null)))),
         h('div', { role: 'tabpanel', id: `${tabId}-panel`, 'aria-labelledby': `${tabId}-${tab}` },
           tab === 'general' ? general : presets),
         h('p', { style: css.hint }, t('rules')),
