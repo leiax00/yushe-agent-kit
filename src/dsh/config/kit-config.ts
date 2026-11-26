@@ -55,16 +55,20 @@ export interface KitConfigSnapshot {
 /** A route resolved for registration: `INHERIT`, or a concrete pair. */
 export type ResolvedRoute = 'inherit' | PresetFallbackRoute
 
-/** Default routes mirror the previous per-preset YAML declarations; a route
- * can switch to the codex (ChatGPT subscription) channel or `inherit` in the
- * kit's configuration. */
+/** The route that follows the session model: it names no provider or model of
+ * its own, so the subagent runs on whatever model the spawning session uses. */
+const FOLLOW_SESSION: PresetFallbackRoute = { provider: INHERIT, model: '' }
+
+/** Every default route follows the session model. Naming a fixed model is an
+ * explicit choice made in the kit's configuration; nothing here assumes a
+ * provider the installation may not have. */
 export const DEFAULT_KIT_CONFIG: KitConfigSnapshot = {
   presets: {
-    fallback: { provider: 'zai-coding-cn', model: 'glm-5.3' },
+    fallback: { ...FOLLOW_SESSION },
     routes: [
-      { tool: 'subagent_backend', preset: 'yx-backend', provider: 'zai-coding-cn', model: 'glm-5.3', enabled: true },
-      { tool: 'subagent_frontend', preset: 'yx-frontend', provider: 'zai-coding-cn', model: 'glm-5.3', enabled: true },
-      { tool: 'subagent_docs', preset: 'yx-docs', provider: 'zai-coding-cn', model: 'glm-5.3', enabled: true },
+      { tool: 'subagent_backend', preset: 'yx-backend', ...FOLLOW_SESSION, enabled: true },
+      { tool: 'subagent_frontend', preset: 'yx-frontend', ...FOLLOW_SESSION, enabled: true },
+      { tool: 'subagent_docs', preset: 'yx-docs', ...FOLLOW_SESSION, enabled: true },
     ],
   },
 }
