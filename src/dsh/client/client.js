@@ -13,12 +13,14 @@
  * 三条通道写入同一份 volatile 配置：保存即热更新（无行重启），配置中心行
  * 监听 settings / loader 事件广播 kitConfig 快照，预设行据此重新注册。
  *
- * 模型用带搜索的下拉选择：第一项「跟随会话模型」，其余按提供方分组，输入
- * 即时过滤；目录与对话里的模型选择器、官方子智能体设置卡片同源
+ * 模型用带搜索的下拉选择：第一项「跟随会话模型」，其余按提供方分组，
+ * 浮层里的搜索框输入即时过滤；目录与对话里的模型选择器、官方子智能体
+ * 设置卡片同源
  * （`remote.session.modelCatalog`）。Agent 卡片的名称与简介取自已注册的
  * 预设名册（`remote.agentPresets.list`），与预设定义同源。这两个 remote
  * 命名空间与本插件并列装配，所以经 scoped inject 在使用时才取；目录取不到
- * 时退回手填提供方 / 模型，名册取不到时卡片只显示标识。
+ * 时退回手填提供方 / 模型，名册取不到时卡片只显示标识。Agent 卡片一行
+ * 两张，可按名称 / 标识 / 简介筛选。
  *
  * 格式说明：浏览器产物是 DSH 客户端模块加载器的专用格式
  * （`window.__ModuleLoader__.load`），React 等外部依赖由加载器注入，
@@ -64,11 +66,18 @@ window.__ModuleLoader__.load({
         retry: '重试',
         notListedSuffix: '（不在当前模型目录中）',
         searchModels: '搜索模型',
+        pickModel: '选择模型',
         noMatch: '没有匹配的模型',
+        filterAgents: '筛选 Agent 预设',
+        clearFilter: '清除筛选',
+        agentCount: '匹配 {m} / {n} 个 Agent',
+        noMatchAgents: '没有匹配的 Agent 预设，换个关键词试试',
+        incompleteHidden: '（有未填全的 Agent 被筛选隐藏了）',
         presetBroken: '预设注册异常：',
         fallback: '通用默认路由',
         fallbackHint: '通用 subagent 未另行指定模型时使用',
         inherit: '跟随会话模型',
+        inheritNote: '不指定模型，跟随发起派发的会话',
         inheritHint: '不指定模型，跟随发起派发的会话所用的模型',
         provider: '提供方',
         model: '模型',
@@ -107,11 +116,18 @@ window.__ModuleLoader__.load({
         retry: 'Retry',
         notListedSuffix: ' (not in the current model catalog)',
         searchModels: 'Search models',
+        pickModel: 'Choose a model',
         noMatch: 'No matching model',
+        filterAgents: 'Filter agent presets',
+        clearFilter: 'Clear filter',
+        agentCount: '{m} of {n} agents',
+        noMatchAgents: 'No agent preset matches; try another keyword',
+        incompleteHidden: ' (a filtered-out agent is incomplete)',
         presetBroken: 'Preset failed to activate: ',
         fallback: 'Generic default',
         fallbackHint: 'Used by the generic subagent unless it picks a model itself',
         inherit: 'Follow session model',
+        inheritNote: 'Names no model; follows the session that spawns it',
         inheritHint: 'Name no model; follow the model of the session that spawns',
         provider: 'Provider',
         model: 'Model',
@@ -135,12 +151,16 @@ window.__ModuleLoader__.load({
 
     /** 样式只用主题 token（带回退值）与原生元素；尺寸、圆角、配色对照宿主
      * 设置表单的输入框与保存按钮，随宿主明暗主题走。 */
+    const MENU_FILL = 'var(--dsw-menu-surface-fill, var(--dsw-alias-bg-layer-3, #fff))'
+    /** 同一材质色叠三层（连同底色共四层）：0.64 ~ 0.7 的单层不透明度叠出 0.99。 */
+    const MENU_FILL_3 = `linear-gradient(${MENU_FILL}, ${MENU_FILL}), linear-gradient(${MENU_FILL}, ${MENU_FILL}), linear-gradient(${MENU_FILL}, ${MENU_FILL})`
     const css = {
       panel: { display: 'grid', gap: 12, padding: '4px 0', maxWidth: 720 },
       title: { margin: 0, fontSize: 18, fontWeight: 600, color: 'var(--dsw-alias-label-primary, inherit)' },
       cardTitle: { margin: 0, fontSize: 14, fontWeight: 600, color: 'var(--dsw-alias-label-primary, inherit)' },
       desc: { margin: 0, fontSize: 13, lineHeight: 1.6, color: 'var(--dsw-alias-label-tertiary, inherit)' },
       block: { display: 'grid', gap: 8, padding: '12px 0' },
+      tabBody: { display: 'grid', gap: 12 },
       blockDivided: {
         display: 'grid', gap: 8, padding: '12px 0',
         borderTop: '1px solid var(--dsw-alias-border-l3, rgba(128,128,128,.25))',
@@ -153,6 +173,11 @@ window.__ModuleLoader__.load({
       },
       head: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 13, color: 'var(--dsw-alias-label-primary, inherit)' },
       fields: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
+      // 手填的提供方 / 模型：宽时并排，半栏卡片里各占一行（输入框填满）
+      routeFields: {
+        flex: '1 1 280px', minWidth: 0, display: 'grid', gap: '6px 10px',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+      },
       row: { display: 'flex', alignItems: 'center', gap: 6 },
       label: { fontSize: 13, color: 'var(--dsw-alias-label-secondary, inherit)' },
       badge: {
@@ -174,27 +199,46 @@ window.__ModuleLoader__.load({
         fontFamily: 'inherit', fontSize: 13, lineHeight: 1.5, color: 'var(--dsw-alias-label-primary, inherit)',
         appearance: 'none',
       },
+      // 触发按钮里的文字：可收缩、超长省略（卡片只有半栏宽时放不下长模型名）
+      triggerLabel: { flex: '1 1 0', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
       caret: { fontSize: 10, opacity: 0.6 },
-      field: { flex: '1 1 240px', minWidth: 240, maxWidth: 480, position: 'relative' },
+      field: { flex: '1 1 240px', minWidth: 200, maxWidth: 480, position: 'relative' },
+      // 卡片里选择框贴底：同一行两张卡片等高，简介长短不一时两个选择框仍然对齐
+      cardPicker: { marginTop: 'auto' },
+      // 浮层：顶上一条搜索框，下面是候选列表，宽度严格等于选择框。底色取
+      // 宿主下拉菜单的材质色（--dsw-menu-surface-fill，皮肤也沿用它），同一
+      // 色叠四层把不透明度提到 99%——皮肤会把面板各层底色改成半透明，单层
+      // 会透出后面的内容；描边与投影同宿主菜单（--dsw-elevation-prominent）。
       popover: {
-        position: 'fixed', zIndex: 1001, display: 'grid', gap: 2, padding: 4, boxSizing: 'border-box',
-        background: 'var(--dsw-alias-bg-layer-3, #fff)',
-        border: '1px solid var(--dsw-alias-border-l3, rgba(128,128,128,.3))',
+        position: 'fixed', zIndex: 1001, display: 'grid', gap: 6, padding: 6, boxSizing: 'border-box',
+        backgroundImage: MENU_FILL_3, backgroundColor: MENU_FILL,
+        border: 0,
         borderRadius: 'var(--dsw-radius-md, 8px)',
-        boxShadow: 'var(--dsw-alias-shadow-float, 0 8px 24px rgba(0,0,0,.18))',
+        boxShadow: 'var(--dsw-elevation-prominent, 0 0 0 0.5px rgba(128,128,128,.3), 0 8px 24px rgba(0,0,0,.18))',
       },
-      list: { listStyle: 'none', margin: 0, padding: 0, maxHeight: 280, overflowY: 'auto' },
+      search: {
+        height: 30, boxSizing: 'border-box', width: '100%', padding: '0 12px',
+        border: '0.5px solid var(--dsw-alias-border-l4, rgba(128,128,128,.4))',
+        borderRadius: 'var(--dsw-radius-md, 8px)', background: 'var(--dsw-alias-bg-layer-3, transparent)',
+        fontFamily: 'inherit', fontSize: 13, lineHeight: 1.5, color: 'var(--dsw-alias-label-primary, inherit)',
+      },
+      list: { listStyle: 'none', margin: 0, padding: 0, maxHeight: 320, overflowY: 'auto' },
+      // 候选两行：上行模型名，下行账号（提供方）与模型标识
       option: {
-        padding: '6px 10px', borderRadius: 'var(--dsw-radius-sm, 6px)', fontSize: 13, lineHeight: 1.5,
-        cursor: 'pointer', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-        color: 'var(--dsw-alias-label-primary, inherit)',
+        display: 'grid', gap: 1, padding: '5px 10px', borderRadius: 'var(--dsw-radius-sm, 6px)',
+        cursor: 'pointer', color: 'var(--dsw-alias-label-primary, inherit)',
+      },
+      optionTitle: { fontSize: 13, lineHeight: '20px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+      optionDetail: {
+        fontSize: 12, lineHeight: '16px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+        color: 'var(--dsw-alias-label-tertiary, inherit)',
       },
       optionActive: { background: 'var(--dsw-alias-interactive-bg-hover, rgba(128,128,128,.15))' },
-      groupHead: { padding: '8px 10px 2px', fontSize: 12, lineHeight: 1.5, color: 'var(--dsw-alias-label-tertiary, inherit)' },
       note: { padding: '8px 10px', fontSize: 12, lineHeight: 1.5, color: 'var(--dsw-alias-label-tertiary, inherit)' },
-      stack: { display: 'grid', gap: 12 },
+      // Agent 卡片：能放得下就一行两张（设置面板的内容列约 564px），窄容器自动退回一张
+      stack: { display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fill, minmax(252px, 1fr))' },
       card: {
-        display: 'grid', gap: 8, padding: 12,
+        display: 'flex', flexDirection: 'column', gap: 8, padding: 12,
         border: '1px solid var(--dsw-alias-border-l3, rgba(128,128,128,.25))',
         borderRadius: 'var(--dsw-radius-md, 8px)',
         background: 'var(--dsw-alias-bg-layer-2, transparent)',
@@ -205,6 +249,13 @@ window.__ModuleLoader__.load({
         appearance: 'none', fontFamily: 'inherit', fontSize: 13, lineHeight: 1.5, padding: '5px 14px',
         borderRadius: 'var(--dsw-radius-md, 8px)', cursor: 'pointer', border: '1px solid transparent',
         background: 'var(--dsw-alias-label-primary, currentColor)', color: 'var(--dsw-alias-bg-layer-3, inherit)',
+      },
+      toolbar: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
+      filter: {
+        height: 34, boxSizing: 'border-box', flex: '0 1 320px', minWidth: 180, padding: '0 12px',
+        border: '0.5px solid var(--dsw-alias-border-l4, rgba(128,128,128,.4))',
+        borderRadius: 'var(--dsw-radius-md, 8px)', background: 'var(--dsw-alias-bg-layer-3, transparent)',
+        fontFamily: 'inherit', fontSize: 13, lineHeight: 1.5, color: 'var(--dsw-alias-label-primary, inherit)',
       },
       actions: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
       status: { margin: 0, fontSize: 13, color: 'var(--dsw-alias-label-secondary, inherit)' },
@@ -289,6 +340,8 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
     /** 指定模型却只填了一半的路由（有候选链时提供方 / 模型本就不生效）。 */
     const isIncomplete = route => chainOf(route) === undefined && !follows(route)
       && (route.provider === '') !== (route.model === '')
+    /** 卡片上兜底的标识：预设 id，其次专线工具名。 */
+    const labelOf = (route, i) => route.preset || route.tool || `#${i + 1}`
     const cloneRoute = route => withChain(route, {
       tool: route?.tool ?? '',
       preset: route?.preset ?? '',
@@ -485,10 +538,11 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
               : edit({ provider: '', model: '' }, 'custom')),
           }),
           t('inherit')),
-        mode === 'follow' ? null : h('span', { style: css.row },
+        mode === 'follow' ? null : h('span', { style: css.routeFields },
           field('provider', 'provider'),
           field('model', 'model'),
-          !disabled && !chained && follows(value) && h('span', { style: css.hint }, t('emptyRoute')),
+          // 两个都空着的提示横跨整行
+          !disabled && !chained && follows(value) && statusLine(t('emptyRoute'), { ...css.hint, gridColumn: '1 / -1' }),
         ),
       )
     }
@@ -497,14 +551,24 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
     const { createPortal } = require('react-dom')
 
     /**
-     * 带搜索的下拉选择（原生元素）：收起时是一个触发按钮，展开后原位变成
-     * 搜索框，输入即时过滤；候选列表用 portal 挂到 body（设置面板的内容列
-     * 自带滚动并裁切溢出），下方空间不够时向上展开。焦点离开搜索框、点击
+     * 带搜索的下拉选择（原生元素）：触发按钮始终是同一个元素，宽度不随展开
+     * 变化；点开后浮层里顶上是搜索框、下面是候选列表，输入即时过滤，方向键
+     * 在候选间移动，Enter 选中。浮层整体用 portal 挂到 body（设置面板的内容
+     * 列自带滚动并裁切溢出），下方空间不够时向上展开。焦点离开搜索框、点击
      * 之外的按下、页面滚动或窗口缩放都会收起。
      *
-     * @param options [{ key, label, search, group?, route }]：`search` 是已转
-     *   小写的匹配串；`group` 相同的相邻项归为一组；`route` 为 null 的项
-     *   只是占位（当前值不在目录中），不可选。
+     * 浮层挂在面板 DOM 之外，而设置面板的焦点循环只认自己 DOM 里的焦点：在
+     * 搜索框里按 Tab 时先把焦点同步还给触发按钮（不拦截默认行为），浏览器
+     * 接着从按钮的位置走向下一个控件。Escape 就地处理，不冒泡给面板（面板
+     * 只在事件没被处理时才关闭）。
+     *
+     * 候选每项两行：上行 `title`（模型名），下行 `detail`（账号与模型标识，
+     * 可省略）；浮层宽度严格等于触发按钮。`label` 是选择框上的文字，缺省
+     * 同 `title`。
+     *
+     * @param options [{ key, title, detail?, label?, search, route }]：`search`
+     *   是已转小写的匹配串；`route` 为 null 的项只是占位（当前值不在目录
+     *   中），不可选。
      * @param note 候选之外的一行说明（目录读取中 / 为空）；无匹配时显示
      *   `noMatch`。
      */
@@ -513,26 +577,30 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
       const [query, setQuery] = useState('')
       const [active, setActive] = useState(-1)
       const [anchor, setAnchor] = useState(null)
-      const boxRef = React.useRef(null)
-      const popoverRef = React.useRef(null)
-      const [listId] = useState(() => `yushe-agent-kit-list-${++listSeq}`)
+      const boxRef = useRef(null)
+      const triggerRef = useRef(null)
+      const popoverRef = useRef(null)
+      const [ids] = useState(() => ({
+        popup: `yushe-agent-kit-picker-${++listSeq}`,
+        list: `yushe-agent-kit-list-${++listSeq}`,
+      }))
       const selected = options.find(option => option.key === value)
       const needle = query.trim().toLowerCase()
       const shown = needle === '' ? options : options.filter(option => option.search.includes(needle))
 
-      const close = (refocus) => {
+      const close = refocus => {
         setOpen(false)
         setQuery('')
         setActive(-1)
-        // 收起后触发按钮重新挂载：下一拍把焦点还给它（只用标准全局）
-        if (refocus) setTimeout(() => boxRef.current?.querySelector('button')?.focus(), 0)
+        // 收起后的下一拍把焦点还给触发按钮（只用标准全局）
+        if (refocus) setTimeout(() => triggerRef.current?.focus(), 0)
       }
       const openMenu = () => {
         if (disabled) return
         const rect = boxRef.current?.getBoundingClientRect()
         setAnchor(rect === undefined ? null : {
           left: rect.left, width: rect.width, top: rect.top, bottom: rect.bottom,
-          up: rect.bottom + 320 > window.innerHeight && rect.top > 200,
+          up: rect.bottom + 400 > window.innerHeight && rect.top > 240,
         })
         setQuery('')
         setActive(-1)
@@ -559,9 +627,17 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
         }
       }, [open])
 
+      // 高亮项滚进列表的可视区。只滚列表自己：scrollIntoView 会连文档一起
+      // 滚，而浮层的 scroll 监听会把文档滚动当成"该收起了"。
       useEffect(() => {
         if (!open) return
-        popoverRef.current?.querySelector('[data-active="true"]')?.scrollIntoView?.({ block: 'nearest' })
+        const list = popoverRef.current?.querySelector('[role="listbox"]')
+        const item = list?.querySelector('[data-active="true"]')
+        const listBox = list?.getBoundingClientRect()
+        const itemBox = item?.getBoundingClientRect()
+        if (listBox === undefined || itemBox === undefined || listBox.height === 0 || itemBox.height === 0) return
+        if (itemBox.top < listBox.top) list.scrollTop -= listBox.top - itemBox.top + 4
+        else if (itemBox.bottom > listBox.bottom) list.scrollTop += itemBox.bottom - listBox.bottom + 4
       }, [open, active, query])
 
       // 展开期间变成只读（如保存开始）：收起
@@ -571,62 +647,66 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
 
       const caret = h('span', { style: css.caret, 'aria-hidden': 'true' }, '▾')
       return h('div', { ref: boxRef, style: css.field },
-        open && anchor !== null
-          ? h('input', {
-            type: 'text', role: 'combobox', 'aria-expanded': true, 'aria-haspopup': 'listbox',
-            'aria-controls': listId, 'aria-label': `${name} ${t('searchModels')}`,
-            'aria-activedescendant': shown[active] === undefined ? undefined : `${listId}-${shown[active].key}`,
-            autoFocus: true, value: query, placeholder: selected?.label ?? '', spellCheck: false,
-            style: css.input,
-            onChange: e => { setQuery(e.target.value); setActive(-1) },
-            // 焦点离开搜索框即收起：Tab 交给设置面板自己的焦点循环，从触发
-            // 按钮的原位置继续，而不是跳回面板第一个控件
-            onBlur: () => close(false),
-            onKeyDown: event => {
-              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-                event.preventDefault()
-                setActive(index => (shown.length === 0 ? -1
-                  : event.key === 'ArrowDown' ? (index + 1) % shown.length : (index <= 0 ? shown.length : index) - 1))
-              } else if (event.key === 'Enter') {
-                event.preventDefault()
-                const option = shown[active] ?? shown[0]
-                if (option !== undefined) choose(option)
-              } else if (event.key === 'Escape') {
-                // 先收起下拉，不让 Escape 继续冒泡到设置面板：面板在 document 上
-                // 的监听只在事件未被处理时才关闭（defaultPrevented / 不再冒泡）
-                event.preventDefault()
-                event.stopPropagation()
-                close(true)
-              }
-            },
-          })
-          : h('button', {
-            type: 'button', disabled, title: selected?.label,
-            'aria-haspopup': 'listbox', 'aria-expanded': false, 'aria-controls': listId,
-            'aria-label': `${name} ${t('model')}`,
-            style: disabled ? { ...css.trigger, opacity: 0.55 } : css.trigger,
-            onClick: openMenu,
-          }, h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, selected?.label), caret),
+        h('button', {
+          ref: triggerRef, type: 'button', disabled, title: selected?.label ?? selected?.title,
+          'aria-haspopup': 'dialog', 'aria-expanded': open, 'aria-controls': open ? ids.popup : undefined,
+          'aria-label': `${name} ${t('model')}：${selected?.label ?? selected?.title ?? ''}`,
+          style: disabled ? { ...css.trigger, opacity: 0.55 } : css.trigger,
+          // 展开时按住按钮不抢焦点：否则搜索框一失焦浮层先收起，随后的 click 又把它打开
+          onMouseDown: open ? event => event.preventDefault() : undefined,
+          onClick: () => (open ? close(true) : openMenu()),
+        }, h('span', { style: css.triggerLabel }, selected?.label ?? selected?.title), caret),
         open && anchor !== null ? createPortal(h('div', {
-          ref: popoverRef,
+          ref: popoverRef, id: ids.popup, role: 'dialog', 'aria-label': `${name} ${t('pickModel')}`,
+          // 浮层里按下不抢搜索框的焦点：点候选、拖列表滚动条时，输入与方向键
+          // 状态都还在。搜索框自身除外——否则鼠标没法定位光标、没法拖选。
+          onMouseDown: event => { if (event.target?.tagName !== 'INPUT') event.preventDefault() },
           style: {
-            ...css.popover, left: anchor.left, width: Math.max(anchor.width, 280),
+            ...css.popover, left: anchor.left, width: anchor.width,
             ...(anchor.up ? { bottom: window.innerHeight - anchor.top + 4 } : { top: anchor.bottom + 4 }),
           },
-        }, h('ul', { role: 'listbox', id: listId, 'aria-label': `${name} ${t('model')}`, style: css.list },
-        shown.map((option, index) => h(React.Fragment, { key: option.key },
-          option.group !== undefined && option.group !== shown[index - 1]?.group
-            ? h('li', { role: 'presentation', style: css.groupHead }, option.group)
-            : null,
-          h('li', {
-            id: `${listId}-${option.key}`, role: 'option',
-            'aria-selected': option.key === value, 'data-active': index === active ? 'true' : undefined,
-            title: option.label,
-            style: { ...css.option, ...(index === active ? css.optionActive : {}), fontWeight: option.key === value ? 600 : 400 },
-            onMouseEnter: () => setActive(index),
-            onMouseDown: event => event.preventDefault(),
-            onClick: () => choose(option),
-          }, option.label))),
+        },
+        h('input', {
+          type: 'text', role: 'searchbox', autoFocus: true, value: query, placeholder: t('searchModels'),
+          spellCheck: false, style: css.search, 'aria-label': t('searchModels'), 'aria-controls': ids.list,
+          'aria-activedescendant': shown[active] === undefined ? undefined : `${ids.list}-${shown[active].key}`,
+          onChange: e => { setQuery(e.target.value); setActive(-1) },
+          // 焦点离开搜索框即收起
+          onBlur: () => close(false),
+          onKeyDown: event => {
+            // 输入法组字期间的按键不算操作（回车是上屏，Escape 是取消组字）
+            if (event.nativeEvent?.isComposing) return
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault()
+              setActive(index => (shown.length === 0 ? -1
+                : event.key === 'ArrowDown' ? (index + 1) % shown.length : (index <= 0 ? shown.length : index) - 1))
+            } else if (event.key === 'Enter') {
+              event.preventDefault()
+              const option = shown[active] ?? shown[0]
+              if (option !== undefined) choose(option)
+            } else if (event.key === 'Tab') {
+              // 焦点同步回到触发按钮，默认行为照常：浏览器从按钮的位置走向下一个控件
+              close(false)
+              triggerRef.current?.focus()
+            } else if (event.key === 'Escape') {
+              event.preventDefault()
+              event.stopPropagation()
+              close(true)
+            }
+          },
+        }),
+        h('ul', { role: 'listbox', id: ids.list, 'aria-label': `${name} ${t('model')}`, style: css.list },
+        shown.map((option, index) => h('li', {
+          key: option.key,
+          id: `${ids.list}-${option.key}`, role: 'option',
+          'aria-selected': option.key === value, 'data-active': index === active ? 'true' : undefined,
+          title: option.detail ? `${option.title} — ${option.detail}` : option.title,
+          style: { ...css.option, ...(index === active ? css.optionActive : {}) },
+          onMouseEnter: () => setActive(index),
+          onClick: () => choose(option),
+        },
+        h('span', { style: { ...css.optionTitle, fontWeight: option.key === value ? 600 : 400 } }, option.title),
+        option.detail ? h('span', { style: css.optionDetail }, option.detail) : null)),
         shown.length === 0
           ? h('li', { role: 'presentation', style: css.note }, needle === '' ? (note ?? t('noMatch')) : t('noMatch'))
           : (note === null ? null : h('li', { role: 'presentation', style: css.note }, note)),
@@ -655,27 +735,33 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
 
       const rows = []
       for (const group of snapshot.groups ?? []) {
-        const groupName = group.name || group.id
+        // 提供方名称即账号（按账号接入的提供方，名称里就是账号）
+        const account = group.name || group.id
         for (const model of group.models ?? []) {
+          const title = model.name || model.id
           rows.push({
             key: `m${rows.length}`,
-            label: model.name || model.id,
-            group: groupName,
-            search: `${model.name ?? ''} ${model.id} ${groupName} ${group.id}`.toLowerCase(),
+            title,
+            // 第二行：账号在前；模型标识与名称只是大小写不同时不再重复
+            detail: [account, model.id.toLowerCase() === title.toLowerCase() ? null : model.id].filter(Boolean).join(' · '),
+            search: `${model.name ?? ''} ${model.id} ${account} ${group.id}`.toLowerCase(),
             route: { provider: group.id, model: model.id },
           })
         }
       }
       const current = rows.find(row => row.route.provider === value.provider && row.route.model === value.model)
       const follow = {
-        key: INHERIT_KEY, label: t('inherit'),
+        key: INHERIT_KEY, title: t('inherit'), detail: t('inheritNote'),
         search: `${t('inherit')} inherit follow session 跟随 会话`.toLowerCase(),
         route: { provider: INHERIT, model: '' },
       }
       // 配置里的路由不在目录中：以 'current' 这一原样显示的项保持选中
+      const notListed = snapshot.status === 'ready' ? t('notListedSuffix') : ''
       const extra = follows(value) || current !== undefined ? [] : [{
         key: 'current',
-        label: `${value.provider} / ${value.model}${snapshot.status === 'ready' ? t('notListedSuffix') : ''}`,
+        label: `${value.provider} / ${value.model}${notListed}`,
+        title: value.model,
+        detail: `${value.provider}${notListed}`,
         search: `${value.provider} ${value.model}`.toLowerCase(),
         route: null,
       }]
@@ -706,6 +792,7 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
       const [status, setStatus] = useState({ kind: 'idle' })
       const [tab, setTab] = useState(() => lastTab)
       const [tabId] = useState(() => `yushe-agent-kit-tabs-${++tabSeq}`)
+      const [agentFilter, setAgentFilter] = useState('')
       const tabsRef = useRef(null)
       const view = base === null ? null
         : (state !== null && allEqual(state.base, base) ? state : restore(cacheKey, base))
@@ -759,14 +846,6 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
 
       if (view === null) return statusLine(loading ? t('loading') : t('unavailable'), css.status, 'status')
       const draft = view.draft
-      // 顺序：保存中不重复按钮文字 → 被拒绝 / 失败（下一次编辑即清掉）→
-      // 未填全 → 有未保存的修改 → 已保存（服务端若没回到草稿的值，脏状态优先）。
-      const saveLine = status.kind === 'saving' ? ''
-        : status.kind === 'rejected' ? t('saveRejected')
-          : status.kind === 'error' ? t('saveFailed') + status.message
-            : incomplete ? t('incomplete')
-              : dirty ? t('dirtyHint')
-                : status.kind === 'saved' ? t('saved') : ''
       const chainNote = route => (chainOf(route) === undefined
         ? null
         : statusLine(t('chainKept').replace('{n}', String(route.candidates.length)), css.hint))
@@ -807,41 +886,87 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
         statusLine(t('fallbackHint'), css.hint),
         chainNote(draft.fallback),
       )
+      // Agent 卡片的筛选：按名称、预设 id、专线工具名、简介匹配，即时生效。
+      // 只影响显示、不动草稿（保存的是整张路由表）；切页后回来筛选还在，
+      // 关掉面板再打开则清空。
+      const agentNeedle = agentFilter.trim().toLowerCase()
+      const cards = draft.routes.map((route, i) => {
+        // 一个 Agent 一张卡片：标题与简介取自预设名册，名册不可用时回退到标识
+        const label = labelOf(route, i)
+        const meta = rosterSnapshot.rows.find(row => row.id === route.preset)
+        const title = meta?.name ?? domains?.[route.preset] ?? label
+        return {
+          route, i, meta, title,
+          search: `${title} ${label} ${route.tool ?? ''} ${meta?.description ?? ''}`.toLowerCase(),
+        }
+      })
+      const shownCards = agentNeedle === '' ? cards : cards.filter(card => card.search.includes(agentNeedle))
+      // 未填全的 Agent 被筛选挡在视线外时，保存栏点明，免得保存被拦却找不到原因
+      const incompleteHidden = agentNeedle !== ''
+        && cards.some(card => isIncomplete(card.route) && !shownCards.includes(card))
+
       const presets = draft.routes.length === 0
         ? statusLine(t('noRoutes'), css.hint)
-        : h('div', { style: css.stack }, draft.routes.map((route, i) => {
-          // 一个 Agent 一张卡片：标题与简介取自预设名册，名册不可用时回退到标识
-          const label = route.preset || route.tool || `#${i + 1}`
-          const meta = rosterSnapshot.rows.find(row => row.id === route.preset)
-          const title = meta?.name ?? domains?.[route.preset] ?? label
-          return h('div', { key: `${route.tool}:${i}`, style: css.card, role: 'group', 'aria-label': title },
-            h('div', { style: css.cardHead },
-              h('div', { style: { minWidth: 0 } },
-                h('div', { style: css.cardTitle }, title),
-                h('div', { style: css.hint }, [label, route.tool].filter(Boolean).join(' · ')),
-              ),
-              h('label', { style: css.row },
-                h('input', {
-                  type: 'checkbox', checked: route.enabled, disabled: locked, title: t('enabledHint'),
-                  onChange: e => patch(current => ({
+        : h('div', { style: css.tabBody },
+          h('div', { style: css.toolbar },
+            h('input', {
+              type: 'text', role: 'searchbox', value: agentFilter, placeholder: t('filterAgents'),
+              spellCheck: false, style: css.filter, 'aria-label': t('filterAgents'),
+              onChange: e => setAgentFilter(e.target.value),
+              onKeyDown: event => {
+                // 有筛选词时 Escape 先清空筛选，不关设置面板；组字期间的 Escape 是取消输入
+                if (event.key !== 'Escape' || agentFilter === '' || event.nativeEvent?.isComposing) return
+                event.preventDefault()
+                event.stopPropagation()
+                setAgentFilter('')
+              },
+            }),
+            agentFilter === '' ? null : h('button', {
+              type: 'button', style: { ...css.linkBtn, margin: 0 }, onClick: () => setAgentFilter(''),
+            }, t('clearFilter')),
+            agentNeedle === '' ? null : statusLine(
+              t('agentCount').replace('{m}', String(shownCards.length)).replace('{n}', String(cards.length)), css.hint, 'status'),
+          ),
+          shownCards.length === 0
+            ? statusLine(t('noMatchAgents'), css.hint)
+            : h('div', { style: css.stack }, shownCards.map(({ route, i, meta, title }) =>
+              h('div', { key: `${route.tool}:${i}`, style: css.card, role: 'group', 'aria-label': title },
+                h('div', { style: css.cardHead },
+                  h('div', { style: { minWidth: 0 } },
+                    h('div', { style: css.cardTitle }, title),
+                    h('div', { style: css.hint }, [labelOf(route, i), route.tool].filter(Boolean).join(' · ')),
+                  ),
+                  h('label', { style: css.row },
+                    h('input', {
+                      type: 'checkbox', checked: route.enabled, disabled: locked, title: t('enabledHint'),
+                      onChange: e => patch(current => ({
+                        ...current,
+                        routes: current.routes.map((r, j) => (j === i ? { ...r, enabled: e.target.checked } : r)),
+                      })),
+                    }),
+                    t('enabled')),
+                ),
+                meta?.description === undefined ? null : h('p', { style: css.desc }, meta.description),
+                typeof meta?.broken === 'string' && meta.broken !== ''
+                  ? statusLine(t('presetBroken') + meta.broken.split('\n')[0], css.error, 'alert')
+                  : null,
+                h('div', { style: css.cardPicker },
+                  picker(route, title, next => patch(current => ({
                     ...current,
-                    routes: current.routes.map((r, j) => (j === i ? { ...r, enabled: e.target.checked } : r)),
-                  })),
-                }),
-                t('enabled')),
-            ),
-            meta?.description === undefined ? null : h('p', { style: css.desc }, meta.description),
-            typeof meta?.broken === 'string' && meta.broken !== ''
-              ? statusLine(t('presetBroken') + meta.broken.split('\n')[0], css.error, 'alert')
-              : null,
-            picker(route, title, next => patch(current => ({
-              ...current,
-              routes: current.routes.map((r, j) => (j === i ? { ...r, ...next } : r)),
-            }))),
-            chainNote(route),
-          )
-        }))
+                    routes: current.routes.map((r, j) => (j === i ? { ...r, ...next } : r)),
+                  })))),
+                chainNote(route),
+              ))),
+        )
 
+      // 顺序：保存中不重复按钮文字 → 被拒绝 / 失败（下一次编辑即清掉）→
+      // 未填全 → 有未保存的修改 → 已保存（服务端若没回到草稿的值，脏状态优先）。
+      const saveLine = status.kind === 'saving' ? ''
+        : status.kind === 'rejected' ? t('saveRejected')
+          : status.kind === 'error' ? t('saveFailed') + status.message
+            : incomplete ? t('incomplete') + (incompleteHidden ? t('incompleteHidden') : '')
+              : dirty ? t('dirtyHint')
+                : status.kind === 'saved' ? t('saved') : ''
       return h('div', { style: css.panel },
         h('style', { 'data-yak': 'tabs' }, TAB_CSS),
         h(heading, { style: heading === 'h2' ? css.title : css.cardTitle }, title),

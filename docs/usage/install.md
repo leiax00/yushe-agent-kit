@@ -23,7 +23,7 @@ dsh plugin add @leiax00/yushe-agent-kit    # 发布后；开发期 dsh plugin ad
 1. skills 以 provider 注册（rank 600），项目 `.agents/skills/`（200）与用户 `~/.dsh/skills`（400）的同名 skill 优先于它；
 2. rules 单次注入覆盖两层：项目规则根（`.agents` > `.claude` > `.opencode` > `.cursor`，先到先得）+ 包内 `.agents/rules/` 默认规则，同名文件项目侧胜出；
 3. 一个包装四个行：配置中心行 `yushe-agent-kit`（包根导出，显示 **Yushe agent kit**，持有全 kit 统一配置并以 `kitConfig` 服务分发）+ 三个组件行——`yushe-agent-kit-skills`（**Yushe Agent Kit Skills**）、`yushe-agent-kit-rules`（**Yushe Agent Kit Rules**）、`yushe-agent-kit-presets`（**Yushe Agent Kit Presets**），在 Plugin Manager 各自独立开关；
-4. 统一配置三个入口（数据同源，保存即时生效并按新路由重注册预设，无需重启 Web）：**设置面板**的"语枢套件"节（configForms 通道）、**插件详情页卡片**（自建 `/yushe-agent-kit/config` route）、配置中心行的**"配置"按钮**（官方注入 form）；关闭配置中心行时预设回退内置默认路由。面板分「通用设置」（通用 subagent 的默认模型）与「Agent 预设配置」（各领域专线，一个 Agent 一张卡片，显示预设自带的名称与简介）两页，页签栏与设置里「Web 扩展」页同一套分段式样式，有未保存修改的页在文字后带一枚圆点；模型从带搜索框的下拉里选择——首项"跟随会话模型"，其余与对话里的模型选择器同源，输入即时过滤；
+4. 统一配置三个入口（数据同源，保存即时生效并按新路由重注册预设，无需重启 Web）：**设置面板**的"语枢套件"节（configForms 通道）、**插件详情页卡片**（自建 `/yushe-agent-kit/config` route）、配置中心行的**"配置"按钮**（官方注入 form）；关闭配置中心行时预设回退内置默认路由。面板分「通用设置」（通用 subagent 的默认模型）与「Agent 预设配置」（各领域专线，一个 Agent 一张卡片，显示预设自带的名称与简介）两页，页签栏与设置里「Web 扩展」页同一套分段式样式，有未保存修改的页在文字后带一枚圆点；Agent 卡片一行两张，可按名称 / 标识 / 简介筛选；模型从下拉里选择——搜索框在下拉浮层里（选择框宽度不变，浮层与它等宽），候选两行显示模型名与所属账号，首项"跟随会话模型"，其余与对话里的模型选择器同源，输入即时过滤；
 
 注意事项：
 
