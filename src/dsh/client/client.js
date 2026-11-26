@@ -13,10 +13,12 @@
  * 三条通道写入同一份 volatile 配置：保存即热更新（无行重启），配置中心行
  * 监听 settings / loader 事件广播 kitConfig 快照，预设行据此重新注册。
  *
- * 模型用下拉选择：第一项「跟随会话模型」，其余按提供方分组，数据与对话
- * 里的模型选择器、官方子智能体设置卡片同源（`remote.session.modelCatalog`）。
- * 该 remote 命名空间与本插件并列装配，所以经 scoped inject 在使用时才取；
- * 取不到时退回手填提供方 / 模型。
+ * 模型用带搜索的下拉选择：第一项「跟随会话模型」，其余按提供方分组，输入
+ * 即时过滤；目录与对话里的模型选择器、官方子智能体设置卡片同源
+ * （`remote.session.modelCatalog`）。Agent 卡片的名称与简介取自已注册的
+ * 预设名册（`remote.agentPresets.list`），与预设定义同源。这两个 remote
+ * 命名空间与本插件并列装配，所以经 scoped inject 在使用时才取；目录取不到
+ * 时退回手填提供方 / 模型，名册取不到时卡片只显示标识。
  *
  * 格式说明：浏览器产物是 DSH 客户端模块加载器的专用格式
  * （`window.__ModuleLoader__.load`），React 等外部依赖由加载器注入，
@@ -60,7 +62,10 @@ window.__ModuleLoader__.load({
         catalogEmpty: '模型目录为空：可在「模型」设置里添加或获取可用模型',
         catalogFailed: '模型目录读取失败，可直接填写提供方与模型：',
         retry: '重试',
-        notListed: '{route}（不在当前模型目录中）',
+        notListedSuffix: '（不在当前模型目录中）',
+        searchModels: '搜索模型',
+        noMatch: '没有匹配的模型',
+        presetBroken: '预设注册异常：',
         fallback: '通用默认路由',
         fallbackHint: '通用 subagent 未另行指定模型时使用',
         inherit: '跟随会话模型',
@@ -100,7 +105,10 @@ window.__ModuleLoader__.load({
         catalogEmpty: 'The model catalog is empty: add or discover models under Models',
         catalogFailed: 'The model catalog could not be read; type the provider and model instead: ',
         retry: 'Retry',
-        notListed: '{route} (not in the current model catalog)',
+        notListedSuffix: ' (not in the current model catalog)',
+        searchModels: 'Search models',
+        noMatch: 'No matching model',
+        presetBroken: 'Preset failed to activate: ',
         fallback: 'Generic default',
         fallbackHint: 'Used by the generic subagent unless it picks a model itself',
         inherit: 'Follow session model',
@@ -139,15 +147,15 @@ window.__ModuleLoader__.load({
       },
       tabs: { display: 'flex', gap: 4, borderBottom: '1px solid var(--dsw-alias-border-l3, rgba(128,128,128,.25))' },
       tab: {
-        appearance: 'none', font: 'inherit', fontSize: 13, lineHeight: 1.5, padding: '6px 10px', cursor: 'pointer',
+        appearance: 'none', fontFamily: 'inherit', fontSize: 13, fontWeight: 400, lineHeight: 1.5, padding: '6px 10px', cursor: 'pointer',
         border: 'none', borderBottom: '2px solid transparent', marginBottom: -1,
         background: 'transparent', color: 'var(--dsw-alias-label-tertiary, inherit)',
       },
-      tabActive: { color: 'var(--dsw-alias-label-primary, inherit)', borderBottomColor: 'var(--dsw-alias-label-primary, currentColor)', fontWeight: 600 },
+      tabActive: { color: 'var(--dsw-alias-label-primary, inherit)', borderBottom: '2px solid var(--dsw-alias-label-primary, currentColor)', fontWeight: 600 },
       dot: { marginLeft: 6, fontSize: 10, lineHeight: 1 },
       hidden: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' },
       linkBtn: {
-        appearance: 'none', font: 'inherit', fontSize: 13, padding: 0, margin: '0 0 0 8px', cursor: 'pointer',
+        appearance: 'none', fontFamily: 'inherit', fontSize: 13, padding: 0, margin: '0 0 0 8px', cursor: 'pointer',
         border: 'none', background: 'none', textDecoration: 'underline',
         color: 'var(--dsw-alias-label-primary, currentColor)',
       },
@@ -164,16 +172,45 @@ window.__ModuleLoader__.load({
         height: 34, boxSizing: 'border-box', flex: '1 1 140px', minWidth: 140, padding: '0 12px',
         border: '0.5px solid var(--dsw-alias-border-l4, rgba(128,128,128,.4))',
         borderRadius: 'var(--dsw-radius-md, 8px)', background: 'var(--dsw-alias-bg-layer-3, transparent)',
-        font: 'inherit', fontSize: 13, lineHeight: 1.5, color: 'var(--dsw-alias-label-primary, inherit)',
+        fontFamily: 'inherit', fontSize: 13, lineHeight: 1.5, color: 'var(--dsw-alias-label-primary, inherit)',
       },
-      select: {
-        height: 34, boxSizing: 'border-box', flex: '1 1 240px', minWidth: 240, maxWidth: 420, padding: '0 12px',
+      trigger: {
+        height: 34, boxSizing: 'border-box', width: '100%', padding: '0 12px', cursor: 'pointer',
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, textAlign: 'left',
         border: '0.5px solid var(--dsw-alias-border-l4, rgba(128,128,128,.4))',
         borderRadius: 'var(--dsw-radius-md, 8px)', background: 'var(--dsw-alias-bg-layer-3, transparent)',
-        font: 'inherit', fontSize: 13, lineHeight: 1.5, color: 'var(--dsw-alias-label-primary, inherit)', cursor: 'pointer',
+        fontFamily: 'inherit', fontSize: 13, lineHeight: 1.5, color: 'var(--dsw-alias-label-primary, inherit)',
+        appearance: 'none',
       },
+      caret: { fontSize: 10, opacity: 0.6 },
+      field: { flex: '1 1 240px', minWidth: 240, maxWidth: 480, position: 'relative' },
+      popover: {
+        position: 'fixed', zIndex: 1001, display: 'grid', gap: 2, padding: 4, boxSizing: 'border-box',
+        background: 'var(--dsw-alias-bg-layer-3, #fff)',
+        border: '1px solid var(--dsw-alias-border-l3, rgba(128,128,128,.3))',
+        borderRadius: 'var(--dsw-radius-md, 8px)',
+        boxShadow: 'var(--dsw-alias-shadow-float, 0 8px 24px rgba(0,0,0,.18))',
+      },
+      list: { listStyle: 'none', margin: 0, padding: 0, maxHeight: 280, overflowY: 'auto' },
+      option: {
+        padding: '6px 10px', borderRadius: 'var(--dsw-radius-sm, 6px)', fontSize: 13, lineHeight: 1.5,
+        cursor: 'pointer', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+        color: 'var(--dsw-alias-label-primary, inherit)',
+      },
+      optionActive: { background: 'var(--dsw-alias-interactive-bg-hover, rgba(128,128,128,.15))' },
+      groupHead: { padding: '8px 10px 2px', fontSize: 12, lineHeight: 1.5, color: 'var(--dsw-alias-label-tertiary, inherit)' },
+      note: { padding: '8px 10px', fontSize: 12, lineHeight: 1.5, color: 'var(--dsw-alias-label-tertiary, inherit)' },
+      stack: { display: 'grid', gap: 12 },
+      card: {
+        display: 'grid', gap: 8, padding: 12,
+        border: '1px solid var(--dsw-alias-border-l3, rgba(128,128,128,.25))',
+        borderRadius: 'var(--dsw-radius-md, 8px)',
+        background: 'var(--dsw-alias-bg-layer-2, transparent)',
+      },
+      cardHead: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
+      cardTitle: { fontSize: 14, fontWeight: 600, lineHeight: 1.5, color: 'var(--dsw-alias-label-primary, inherit)' },
       saveBtn: {
-        appearance: 'none', font: 'inherit', fontSize: 13, lineHeight: 1.5, padding: '5px 14px',
+        appearance: 'none', fontFamily: 'inherit', fontSize: 13, lineHeight: 1.5, padding: '5px 14px',
         borderRadius: 'var(--dsw-radius-md, 8px)', cursor: 'pointer', border: '1px solid transparent',
         background: 'var(--dsw-alias-label-primary, currentColor)', color: 'var(--dsw-alias-bg-layer-3, inherit)',
       },
@@ -252,72 +289,85 @@ window.__ModuleLoader__.load({
     const INHERIT_KEY = 'inherit'
 
     /**
-     * 宿主模型目录（模块级，三个入口共享）：与对话里的模型选择器、官方
-     * 子智能体设置卡片同源——`remote.session.modelCatalog()`。按宿主代际
-     * 读取，模型配置变化时刷新（有人在看才重读，否则等下次挂载）。目录
-     * 服务不在场时保持 idle，选择框退回手填。
+     * 一个"读一次、可刷新"的宿主数据源（模型目录、预设名册共用）：按宿主
+     * 代际读取，源数据变化时刷新（有人在看才重读，否则等下次挂载）。来源
+     * 不在场时保持 idle，由使用方决定退化形态。
+     *
+     * `attach({ read, project })`：`read` 发请求，`project` 把应答值投影成
+     * 状态里除 status / error 之外的字段。
      */
-    const catalog = {
-      state: { status: 'idle', groups: [], failures: [], error: '' },
-      listeners: new Set(),
-      source: null,
-      inflight: null,
-      generation: 0,
-      getSnapshot() { return this.state },
-      subscribe(listener) {
-        this.listeners.add(listener)
-        return () => { this.listeners.delete(listener) }
-      },
-      set(state) {
-        this.state = state
-        for (const listener of [...this.listeners]) listener()
-      },
-      attach(source) {
-        if (this.source === null) this.source = source
-      },
-      detach() {
-        this.generation += 1
-        this.source = null
-        this.inflight = null
-        this.set({ status: 'idle', groups: [], failures: [], error: '' })
-      },
-      /** 读目录；`force` 用于刷新（读的过程中保留上一份目录可用）。 */
-      async load(force = false) {
-        if (this.source === null || (!force && this.state.status === 'ready')) return undefined
-        if (this.inflight !== null) return this.inflight
-        const generation = this.generation
-        this.set({ ...this.state, status: 'loading', error: '' })
-        this.inflight = (async () => {
-          try {
-            const response = await this.source.modelCatalog()
-            if (generation !== this.generation) return
-            if (response.ok) {
-              this.set({ status: 'ready', groups: response.value?.groups ?? [], failures: response.value?.failures ?? [], error: '' })
-            } else {
-              this.set({ ...this.state, status: 'error', error: `${response.error?.code ?? ''} ${response.error?.message ?? ''}`.trim() })
+    const remoteStore = (initial) => {
+      const blank = () => ({ status: 'idle', ...initial, error: '' })
+      const store = {
+        state: blank(),
+        listeners: new Set(),
+        source: null,
+        inflight: null,
+        generation: 0,
+        getSnapshot() { return store.state },
+        subscribe(listener) {
+          store.listeners.add(listener)
+          return () => { store.listeners.delete(listener) }
+        },
+        set(state) {
+          store.state = state
+          for (const listener of [...store.listeners]) listener()
+        },
+        attach(source) {
+          if (store.source === null) store.source = source
+        },
+        detach() {
+          store.generation += 1
+          store.source = null
+          store.inflight = null
+          store.set(blank())
+        },
+        /** 读一次；`force` 用于刷新（读的过程中保留上一份数据可用）。 */
+        async load(force = false) {
+          if (store.source === null || (!force && store.state.status === 'ready')) return undefined
+          if (store.inflight !== null) return store.inflight
+          const generation = store.generation
+          const source = store.source
+          store.set({ ...store.state, status: 'loading', error: '' })
+          store.inflight = (async () => {
+            try {
+              const response = await source.read()
+              if (generation !== store.generation) return
+              if (response.ok) store.set({ status: 'ready', ...source.project(response.value), error: '' })
+              else store.set({ ...store.state, status: 'error', error: `${response.error?.code ?? ''} ${response.error?.message ?? ''}`.trim() })
+            } catch (error) {
+              if (generation !== store.generation) return
+              store.set({ ...store.state, status: 'error', error: error instanceof Error ? error.message : String(error) })
+            } finally {
+              if (generation === store.generation) store.inflight = null
             }
-          } catch (error) {
-            if (generation !== this.generation) return
-            this.set({ ...this.state, status: 'error', error: error instanceof Error ? error.message : String(error) })
-          } finally {
-            if (generation === this.generation) this.inflight = null
-          }
-        })()
-        return this.inflight
-      },
-      /** 模型配置变了：有人在看就重读，否则标记过期，下次挂载再读。 */
-      refresh() {
-        if (this.listeners.size > 0) return this.load(true)
-        this.set({ ...this.state, status: 'idle' })
-      },
-      /** 换了宿主代际（重连）：目录值作废后重读。 */
-      reset() {
-        this.generation += 1
-        this.inflight = null
-        this.set({ status: 'idle', groups: [], failures: [], error: '' })
-        if (this.listeners.size > 0) return this.load(true)
-      },
+          })()
+          return store.inflight
+        },
+        /** 源数据变了：有人在看就重读，否则标记过期，下次挂载再读。 */
+        refresh() {
+          if (store.listeners.size > 0) return store.load(true)
+          store.set({ ...store.state, status: 'idle' })
+        },
+        /** 换了宿主代际（重连）：数据作废后重读。 */
+        reset() {
+          store.generation += 1
+          store.inflight = null
+          store.set(blank())
+          if (store.listeners.size > 0) return store.load(true)
+        },
+      }
+      return store
     }
+    /** 宿主模型目录：与对话里的模型选择器同源（`remote.session.modelCatalog()`）。 */
+    const catalog = remoteStore({ groups: [], failures: [] })
+    /** 预设名册：每个已注册预设的名称、简介与注册诊断（`remote.agentPresets.list()`）。 */
+    const roster = remoteStore({ rows: [] })
+    const useStore = store => useSyncExternalStore(
+      listener => store.subscribe(listener),
+      () => store.getSnapshot(),
+      () => store.getSnapshot(),
+    )
 
     /**
      * 一次保存的两条路径操作：兜底路由与专线表整节写入。官方设置通道按路径
@@ -392,18 +442,155 @@ window.__ModuleLoader__.load({
       )
     }
 
+    let listSeq = 0
+    const { createPortal } = require('react-dom')
+
     /**
-     * 一条路由的模型选择框：第一项「跟随会话模型」，其余按提供方分组，
+     * 带搜索的下拉选择（原生元素）：收起时是一个触发按钮，展开后原位变成
+     * 搜索框，输入即时过滤；候选列表用 portal 挂到 body（设置面板的内容列
+     * 自带滚动并裁切溢出），下方空间不够时向上展开。焦点离开搜索框、点击
+     * 之外的按下、页面滚动或窗口缩放都会收起。
+     *
+     * @param options [{ key, label, search, group?, route }]：`search` 是已转
+     *   小写的匹配串；`group` 相同的相邻项归为一组；`route` 为 null 的项
+     *   只是占位（当前值不在目录中），不可选。
+     * @param note 候选之外的一行说明（目录读取中 / 为空）；无匹配时显示
+     *   `noMatch`。
+     */
+    function Combobox({ value, options, onPick, disabled, name, note, t }) {
+      const [open, setOpen] = useState(false)
+      const [query, setQuery] = useState('')
+      const [active, setActive] = useState(-1)
+      const [anchor, setAnchor] = useState(null)
+      const boxRef = React.useRef(null)
+      const popoverRef = React.useRef(null)
+      const [listId] = useState(() => `yushe-agent-kit-list-${++listSeq}`)
+      const selected = options.find(option => option.key === value)
+      const needle = query.trim().toLowerCase()
+      const shown = needle === '' ? options : options.filter(option => option.search.includes(needle))
+
+      const close = (refocus) => {
+        setOpen(false)
+        setQuery('')
+        setActive(-1)
+        // 收起后触发按钮重新挂载：下一拍把焦点还给它（只用标准全局）
+        if (refocus) setTimeout(() => boxRef.current?.querySelector('button')?.focus(), 0)
+      }
+      const openMenu = () => {
+        if (disabled) return
+        const rect = boxRef.current?.getBoundingClientRect()
+        setAnchor(rect === undefined ? null : {
+          left: rect.left, width: rect.width, top: rect.top, bottom: rect.bottom,
+          up: rect.bottom + 320 > window.innerHeight && rect.top > 200,
+        })
+        setQuery('')
+        setActive(-1)
+        setOpen(true)
+      }
+      const choose = option => {
+        close(true)
+        if (option.key !== value && option.route !== null) onPick(option.route)
+      }
+
+      useEffect(() => {
+        if (!open) return
+        const outside = target => !boxRef.current?.contains(target) && !popoverRef.current?.contains(target)
+        const onDown = event => { if (outside(event.target)) close(false) }
+        const onScroll = event => { if (!popoverRef.current?.contains(event.target)) close(false) }
+        const onResize = () => close(false)
+        document.addEventListener('mousedown', onDown)
+        window.addEventListener('scroll', onScroll, true)
+        window.addEventListener('resize', onResize)
+        return () => {
+          document.removeEventListener('mousedown', onDown)
+          window.removeEventListener('scroll', onScroll, true)
+          window.removeEventListener('resize', onResize)
+        }
+      }, [open])
+
+      useEffect(() => {
+        if (!open) return
+        popoverRef.current?.querySelector('[data-active="true"]')?.scrollIntoView?.({ block: 'nearest' })
+      }, [open, active, query])
+
+      // 展开期间变成只读（如保存开始）：收起
+      useEffect(() => {
+        if (open && disabled) close(false)
+      }, [open, disabled])
+
+      const caret = h('span', { style: css.caret, 'aria-hidden': 'true' }, '▾')
+      return h('div', { ref: boxRef, style: css.field },
+        open && anchor !== null
+          ? h('input', {
+            type: 'text', role: 'combobox', 'aria-expanded': true, 'aria-haspopup': 'listbox',
+            'aria-controls': listId, 'aria-label': `${name} ${t('searchModels')}`,
+            'aria-activedescendant': shown[active] === undefined ? undefined : `${listId}-${shown[active].key}`,
+            autoFocus: true, value: query, placeholder: selected?.label ?? '', spellCheck: false,
+            style: css.input,
+            onChange: e => { setQuery(e.target.value); setActive(-1) },
+            // 焦点离开搜索框即收起：Tab 交给设置面板自己的焦点循环，从触发
+            // 按钮的原位置继续，而不是跳回面板第一个控件
+            onBlur: () => close(false),
+            onKeyDown: event => {
+              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault()
+                setActive(index => (shown.length === 0 ? -1
+                  : event.key === 'ArrowDown' ? (index + 1) % shown.length : (index <= 0 ? shown.length : index) - 1))
+              } else if (event.key === 'Enter') {
+                event.preventDefault()
+                const option = shown[active] ?? shown[0]
+                if (option !== undefined) choose(option)
+              } else if (event.key === 'Escape') {
+                // 先收起下拉，不让 Escape 继续冒泡到设置面板：面板在 document 上
+                // 的监听只在事件未被处理时才关闭（defaultPrevented / 不再冒泡）
+                event.preventDefault()
+                event.stopPropagation()
+                close(true)
+              }
+            },
+          })
+          : h('button', {
+            type: 'button', disabled, title: selected?.label,
+            'aria-haspopup': 'listbox', 'aria-expanded': false, 'aria-controls': listId,
+            'aria-label': `${name} ${t('model')}`,
+            style: disabled ? { ...css.trigger, opacity: 0.55 } : css.trigger,
+            onClick: openMenu,
+          }, h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, selected?.label), caret),
+        open && anchor !== null ? createPortal(h('div', {
+          ref: popoverRef,
+          style: {
+            ...css.popover, left: anchor.left, width: Math.max(anchor.width, 280),
+            ...(anchor.up ? { bottom: window.innerHeight - anchor.top + 4 } : { top: anchor.bottom + 4 }),
+          },
+        }, h('ul', { role: 'listbox', id: listId, 'aria-label': `${name} ${t('model')}`, style: css.list },
+        shown.map((option, index) => h(React.Fragment, { key: option.key },
+          option.group !== undefined && option.group !== shown[index - 1]?.group
+            ? h('li', { role: 'presentation', style: css.groupHead }, option.group)
+            : null,
+          h('li', {
+            id: `${listId}-${option.key}`, role: 'option',
+            'aria-selected': option.key === value, 'data-active': index === active ? 'true' : undefined,
+            title: option.label,
+            style: { ...css.option, ...(index === active ? css.optionActive : {}), fontWeight: option.key === value ? 600 : 400 },
+            onMouseEnter: () => setActive(index),
+            onMouseDown: event => event.preventDefault(),
+            onClick: () => choose(option),
+          }, option.label))),
+        shown.length === 0
+          ? h('li', { role: 'presentation', style: css.note }, needle === '' ? (note ?? t('noMatch')) : t('noMatch'))
+          : (note === null ? null : h('li', { role: 'presentation', style: css.note }, note)),
+        )), document.body) : null,
+      )
+    }
+
+    /**
+     * 一条路由的模型选择：第一项「跟随会话模型」，其余按提供方分组、可搜索，
      * 与对话里的模型选择器同源。配置里的路由不在目录中（已下线，或目录
      * 还没读到）时补一项原样显示，不会被悄悄改掉。目录服务不在场或读取
      * 失败时退回手填（失败可重试）。
      */
     function ModelPicker({ value, name, onChange, disabled, chained, t }) {
-      const snapshot = useSyncExternalStore(
-        listener => catalog.subscribe(listener),
-        () => catalog.getSnapshot(),
-        () => catalog.getSnapshot(),
-      )
+      const snapshot = useStore(catalog)
       useEffect(() => { catalog.load() }, [])
 
       if (catalog.source === null || snapshot.status === 'error') {
@@ -415,40 +602,39 @@ window.__ModuleLoader__.load({
         )
       }
 
-      const listed = new Map()
-      let currentKey = null
-      const groups = []
+      const rows = []
       for (const group of snapshot.groups ?? []) {
-        const options = (group.models ?? []).map(model => {
-          const key = `m${listed.size}`
-          listed.set(key, { provider: group.id, model: model.id })
-          if (group.id === value.provider && model.id === value.model) currentKey = key
-          return h('option', { key, value: key }, model.name || model.id)
-        })
-        if (options.length > 0) groups.push(h('optgroup', { key: group.id, label: group.name || group.id }, options))
+        const groupName = group.name || group.id
+        for (const model of group.models ?? []) {
+          rows.push({
+            key: `m${rows.length}`,
+            label: model.name || model.id,
+            group: groupName,
+            search: `${model.name ?? ''} ${model.id} ${groupName} ${group.id}`.toLowerCase(),
+            route: { provider: group.id, model: model.id },
+          })
+        }
+      }
+      const current = rows.find(row => row.route.provider === value.provider && row.route.model === value.model)
+      const follow = {
+        key: INHERIT_KEY, label: t('inherit'),
+        search: `${t('inherit')} inherit follow session 跟随 会话`.toLowerCase(),
+        route: { provider: INHERIT, model: '' },
       }
       // 配置里的路由不在目录中：以 'current' 这一原样显示的项保持选中
-      const concrete = follows(value) ? null : (currentKey ?? 'current')
-      const pick = key => {
-        if (key === INHERIT_KEY) onChange({ provider: INHERIT, model: '' })
-        else if (listed.has(key)) onChange(listed.get(key))
-      }
-      const notes = []
-      if (concrete !== null && !listed.has(concrete)) {
-        const route = `${value.provider} / ${value.model}`
-        notes.push(h('option', { key: 'current', value: concrete },
-          snapshot.status === 'ready' ? t('notListed').replace('{route}', route) : route))
-      }
-      if (snapshot.status === 'loading') notes.push(h('option', { key: 'loading', disabled: true }, t('catalogLoading')))
-      else if (snapshot.status === 'ready' && listed.size === 0) notes.push(h('option', { key: 'empty', disabled: true }, t('catalogEmpty')))
-      const off = disabled || chained
-      return h('div', { style: css.fields },
-        h('select', {
-          value: concrete ?? INHERIT_KEY, disabled: off, 'aria-label': `${name} ${t('model')}`,
-          style: off ? { ...css.select, opacity: 0.55 } : css.select,
-          onChange: e => pick(e.target.value),
-        }, [h('option', { value: INHERIT_KEY }, t('inherit')), ...notes, ...groups]),
-      )
+      const extra = follows(value) || current !== undefined ? [] : [{
+        key: 'current',
+        label: `${value.provider} / ${value.model}${snapshot.status === 'ready' ? t('notListedSuffix') : ''}`,
+        search: `${value.provider} ${value.model}`.toLowerCase(),
+        route: null,
+      }]
+      return h(Combobox, {
+        value: follows(value) ? INHERIT_KEY : (current?.key ?? 'current'),
+        options: [follow, ...extra, ...rows],
+        onPick: route => onChange(route),
+        disabled: disabled || chained, name, t,
+        note: rows.length === 0 ? (snapshot.status === 'loading' ? t('catalogLoading') : t('catalogEmpty')) : null,
+      })
     }
 
     /**
@@ -471,6 +657,8 @@ window.__ModuleLoader__.load({
       const [tabId] = useState(() => `yushe-agent-kit-tabs-${++tabSeq}`)
       const view = base === null ? null
         : (state !== null && allEqual(state.base, base) ? state : restore(cacheKey, base))
+      const rosterSnapshot = useStore(roster)
+      useEffect(() => { roster.load() }, [])
 
       useEffect(() => {
         // 服务端值变了：同一入口上基于旧值的草稿作废
@@ -554,32 +742,38 @@ window.__ModuleLoader__.load({
       )
       const presets = draft.routes.length === 0
         ? statusLine(t('noRoutes'), css.hint)
-        : draft.routes.map((route, i) => {
+        : h('div', { style: css.stack }, draft.routes.map((route, i) => {
+          // 一个 Agent 一张卡片：标题与简介取自预设名册，名册不可用时回退到标识
           const label = route.preset || route.tool || `#${i + 1}`
-          return h('div', {
-            key: `${route.tool}:${i}`, style: i === 0 ? css.block : css.blockDivided,
-            role: 'group', 'aria-label': label,
-          },
-          h('div', { style: css.head },
-            h('span', { style: css.badge, title: route.tool }, label),
-            domains?.[route.preset] === undefined ? null : h('span', null, domains[route.preset]),
-            h('label', { style: css.row },
-              h('input', {
-                type: 'checkbox', checked: route.enabled, disabled: locked, title: t('enabledHint'),
-                onChange: e => patch(current => ({
-                  ...current,
-                  routes: current.routes.map((r, j) => (j === i ? { ...r, enabled: e.target.checked } : r)),
-                })),
-              }),
-              t('enabled')),
-          ),
-          picker(route, label, next => patch(current => ({
-            ...current,
-            routes: current.routes.map((r, j) => (j === i ? { ...r, ...next } : r)),
-          }))),
-          chainNote(route),
+          const meta = rosterSnapshot.rows.find(row => row.id === route.preset)
+          const title = meta?.name ?? domains?.[route.preset] ?? label
+          return h('div', { key: `${route.tool}:${i}`, style: css.card, role: 'group', 'aria-label': title },
+            h('div', { style: css.cardHead },
+              h('div', { style: { minWidth: 0 } },
+                h('div', { style: css.cardTitle }, title),
+                h('div', { style: css.hint }, [label, route.tool].filter(Boolean).join(' · ')),
+              ),
+              h('label', { style: css.row },
+                h('input', {
+                  type: 'checkbox', checked: route.enabled, disabled: locked, title: t('enabledHint'),
+                  onChange: e => patch(current => ({
+                    ...current,
+                    routes: current.routes.map((r, j) => (j === i ? { ...r, enabled: e.target.checked } : r)),
+                  })),
+                }),
+                t('enabled')),
+            ),
+            meta?.description === undefined ? null : h('p', { style: css.desc }, meta.description),
+            typeof meta?.broken === 'string' && meta.broken !== ''
+              ? statusLine(t('presetBroken') + meta.broken.split('\n')[0], css.error, 'alert')
+              : null,
+            picker(route, title, next => patch(current => ({
+              ...current,
+              routes: current.routes.map((r, j) => (j === i ? { ...r, ...next } : r)),
+            }))),
+            chainNote(route),
           )
-        })
+        }))
 
       return h('div', { style: css.panel },
         h(heading, { style: heading === 'h2' ? css.title : css.cardTitle }, title),
@@ -738,7 +932,10 @@ window.__ModuleLoader__.load({
             let session
             try { session = scope.remote?.session } catch { session = undefined }
             if (session === undefined || typeof session.modelCatalog !== 'function') return
-            catalog.attach({ modelCatalog: () => session.modelCatalog() })
+            catalog.attach({
+              read: () => session.modelCatalog(),
+              project: value => ({ groups: value?.groups ?? [], failures: value?.failures ?? [] }),
+            })
             const offs = []
             for (const event of ['llm/adapters-updated', 'llm/models-updated', 'settings/document-updated']) {
               try { offs.push(scope.remote.$on(event, () => catalog.refresh())) } catch { /* 该事件未转发 */ }
@@ -746,6 +943,21 @@ window.__ModuleLoader__.load({
             if (typeof ctx.on === 'function') ctx.on('connection/reset', () => catalog.reset())
             if (typeof scope.effect === 'function') {
               scope.effect(() => () => { for (const off of offs) off(); catalog.detach() }, 'yushe-agent-kit: model catalog')
+            }
+          })
+
+          // 预设名册：Agent 卡片的名称与简介取自已注册的预设，与预设定义同源。
+          // 同样在使用时经 scoped inject 取；取不到时卡片只显示标识。
+          ctx.inject(['remote', 'remote.agentPresets'], (scope) => {
+            let presets
+            try { presets = scope.remote?.agentPresets } catch { presets = undefined }
+            if (presets === undefined || typeof presets.list !== 'function') return
+            roster.attach({ read: () => presets.list(), project: value => ({ rows: value?.presets ?? [] }) })
+            const offs = []
+            try { offs.push(scope.remote.$on('settings/document-updated', () => roster.refresh())) } catch { /* 该事件未转发 */ }
+            if (typeof ctx.on === 'function') ctx.on('connection/reset', () => roster.reset())
+            if (typeof scope.effect === 'function') {
+              scope.effect(() => () => { for (const off of offs) off(); roster.detach() }, 'yushe-agent-kit: preset roster')
             }
           })
 
