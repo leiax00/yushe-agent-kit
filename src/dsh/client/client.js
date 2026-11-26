@@ -550,12 +550,83 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
     let listSeq = 0
     const { createPortal } = require('react-dom')
 
+    /** 触屏判定：主输入是触摸 / 无悬停，或这次会话里碰过屏幕。 */
+    const TOUCH_QUERY = '(hover: none), (pointer: coarse)'
+    let touched = false
+    let touchArmed = false
+    const touchUI = () => {
+      if (!touchArmed) {
+        touchArmed = true
+        window.addEventListener('touchstart', () => { touched = true }, { capture: true, passive: true })
+      }
+      return touched || window.matchMedia?.(TOUCH_QUERY)?.matches === true
+    }
+    /** 下一帧执行（没有 requestAnimationFrame 的环境退回定时器）。 */
+    const nextFrame = callback => (typeof requestAnimationFrame === 'function'
+      ? requestAnimationFrame(callback)
+      : setTimeout(callback, 16))
+    const cancelFrame = frame => {
+      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame)
+      else clearTimeout(frame)
+    }
+
+    /** 浮层像样的高度：下面放不下这么多、上面更宽敞时向上展开。 */
+    const POPUP_ROOM = 400
+    /** 浮层里列表之外的高度：搜索框、间距、内边距；定高度时另留 8px 余量。 */
+    const POPUP_CHROME = 56
+
+    /**
+     * 触发按钮此刻在版面里的位置，换算成浮层的落点（版面视口坐标，与
+     * position: fixed 同一套）。移动端软键盘弹出后只有 visualViewport 那一块
+     * 看得见，可视区按它算；被滚动容器 / 裁切容器挡住的部分不算。
+     *
+     * 下方放不下就向上展开。按钮被滚出可视区时浮层也不收起（只有选中、点
+     * 到别处才收起），而是整块夹回可视区内，仍然可以操作。
+     *
+     * @returns `{ left, width, top, list }`：浮层的左边、宽度、顶边，以及
+     *   列表的最大高度。
+     */
+    const measureAnchor = box => {
+      const rect = box.getBoundingClientRect()
+      const vv = window.visualViewport
+      const clip = vv === undefined
+        ? { top: 0, bottom: window.innerHeight, left: 0, right: window.innerWidth }
+        : { top: vv.offsetTop, bottom: vv.offsetTop + vv.height, left: vv.offsetLeft, right: vv.offsetLeft + vv.width }
+      for (let node = box.parentElement; node !== null && node !== document.body; node = node.parentElement) {
+        const style = getComputedStyle(node)
+        if (!/(auto|scroll|hidden|clip)/.test(`${style.overflowY} ${style.overflowX}`)) continue
+        const bounds = node.getBoundingClientRect()
+        clip.top = Math.max(clip.top, bounds.top)
+        clip.bottom = Math.min(clip.bottom, bounds.bottom)
+        clip.left = Math.max(clip.left, bounds.left)
+        clip.right = Math.min(clip.right, bounds.right)
+      }
+      const below = clip.bottom - rect.bottom
+      const above = rect.top - clip.top
+      const up = below < POPUP_ROOM && above > below
+      const list = Math.max(72, Math.min(320, Math.floor((up ? above : below) - POPUP_CHROME - 8)))
+      const height = POPUP_CHROME + list
+      const clamp = (value, low, high) => Math.min(Math.max(value, low), Math.max(high, low))
+      return {
+        left: clamp(rect.left, clip.left + 4, clip.right - 4 - rect.width),
+        width: rect.width,
+        top: clamp(up ? rect.top - 4 - height : rect.bottom + 4, clip.top + 4, clip.bottom - 4 - height),
+        list,
+      }
+    }
+
     /**
      * 带搜索的下拉选择（原生元素）：触发按钮始终是同一个元素，宽度不随展开
      * 变化；点开后浮层里顶上是搜索框、下面是候选列表，输入即时过滤，方向键
      * 在候选间移动，Enter 选中。浮层整体用 portal 挂到 body（设置面板的内容
-     * 列自带滚动并裁切溢出），下方空间不够时向上展开。焦点离开搜索框、点击
-     * 之外的按下、页面滚动或窗口缩放都会收起。
+     * 列自带滚动并裁切溢出），宽度严格等于触发按钮，下方空间不够时向上展开。
+     *
+     * 只在用户明确离开时收起：选中一项、点到浮层与按钮之外（按下或触摸）、
+     * Escape、Tab。其余一律不收起——失焦、页面滚动、窗口缩放都不算。移动端
+     * 软键盘一弹出就会失焦、滚动、缩放一齐来，任何一条都能让浮层"一打开就
+     * 关掉"。这些时候浮层只是跟着触发按钮重新定位（按 visualViewport 算
+     * 可视区）。触屏上展开后也不自动聚焦搜索框——一聚焦软键盘就弹出来，
+     * 占掉半屏；焦点落在浮层本身，要筛选再点搜索框。
      *
      * 浮层挂在面板 DOM 之外，而设置面板的焦点循环只认自己 DOM 里的焦点：在
      * 搜索框里按 Tab 时先把焦点同步还给触发按钮（不拦截默认行为），浏览器
@@ -563,8 +634,7 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
      * 只在事件没被处理时才关闭）。
      *
      * 候选每项两行：上行 `title`（模型名），下行 `detail`（账号与模型标识，
-     * 可省略）；浮层宽度严格等于触发按钮。`label` 是选择框上的文字，缺省
-     * 同 `title`。
+     * 可省略）。`label` 是选择框上的文字，缺省同 `title`。
      *
      * @param options [{ key, title, detail?, label?, search, route }]：`search`
      *   是已转小写的匹配串；`route` 为 null 的项只是占位（当前值不在目录
@@ -577,9 +647,11 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
       const [query, setQuery] = useState('')
       const [active, setActive] = useState(-1)
       const [anchor, setAnchor] = useState(null)
+      const [touch, setTouch] = useState(false)
       const boxRef = useRef(null)
       const triggerRef = useRef(null)
       const popoverRef = useRef(null)
+      const searchRef = useRef(null)
       const [ids] = useState(() => ({
         popup: `yushe-agent-kit-picker-${++listSeq}`,
         list: `yushe-agent-kit-list-${++listSeq}`,
@@ -592,16 +664,14 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
         setOpen(false)
         setQuery('')
         setActive(-1)
-        // 收起后的下一拍把焦点还给触发按钮（只用标准全局）
-        if (refocus) setTimeout(() => triggerRef.current?.focus(), 0)
+        // 收起后的下一拍把焦点还给触发按钮（只用标准全局）；不因聚焦而滚动
+        if (refocus) setTimeout(() => triggerRef.current?.focus({ preventScroll: true }), 0)
       }
-      const openMenu = () => {
+      const openMenu = event => {
         if (disabled) return
-        const rect = boxRef.current?.getBoundingClientRect()
-        setAnchor(rect === undefined ? null : {
-          left: rect.left, width: rect.width, top: rect.top, bottom: rect.bottom,
-          up: rect.bottom + 400 > window.innerHeight && rect.top > 240,
-        })
+        setTouch(touchUI() || event?.nativeEvent?.pointerType === 'touch')
+        const box = boxRef.current
+        setAnchor(box === null ? null : measureAnchor(box))
         setQuery('')
         setActive(-1)
         setOpen(true)
@@ -611,31 +681,67 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
         if (option.key !== value && option.route !== null) onPick(option.route)
       }
 
+      // 点到浮层与按钮之外：按下或触摸开始即收起
       useEffect(() => {
         if (!open) return
         const outside = target => !boxRef.current?.contains(target) && !popoverRef.current?.contains(target)
         const onDown = event => { if (outside(event.target)) close(false) }
-        const onScroll = event => { if (!popoverRef.current?.contains(event.target)) close(false) }
-        const onResize = () => close(false)
         document.addEventListener('mousedown', onDown)
-        window.addEventListener('scroll', onScroll, true)
-        window.addEventListener('resize', onResize)
+        document.addEventListener('touchstart', onDown, { capture: true, passive: true })
         return () => {
           document.removeEventListener('mousedown', onDown)
-          window.removeEventListener('scroll', onScroll, true)
-          window.removeEventListener('resize', onResize)
+          document.removeEventListener('touchstart', onDown, { capture: true })
         }
       }, [open])
 
+      // 浮层跟着触发按钮走：页面滚动、窗口缩放、移动端软键盘弹出与收起
+      // （visualViewport 变化）都只是重新定位，从不因此收起。列表自己滚动不算。
+      useEffect(() => {
+        if (!open) return
+        let frame = 0
+        const relocate = () => {
+          frame = 0
+          const box = boxRef.current
+          if (box === null) return
+          const next = measureAnchor(box)
+          // 落点没变就不重渲染
+          setAnchor(previous => (previous !== null && previous.left === next.left && previous.top === next.top
+            && previous.width === next.width && previous.list === next.list ? previous : next))
+        }
+        const schedule = event => {
+          if (event !== undefined && event.type === 'scroll' && popoverRef.current?.contains(event.target)) return
+          if (frame === 0) frame = nextFrame(relocate)
+        }
+        const vv = window.visualViewport
+        window.addEventListener('scroll', schedule, true)
+        window.addEventListener('resize', schedule)
+        vv?.addEventListener?.('resize', schedule)
+        vv?.addEventListener?.('scroll', schedule)
+        return () => {
+          cancelFrame(frame)
+          window.removeEventListener('scroll', schedule, true)
+          window.removeEventListener('resize', schedule)
+          vv?.removeEventListener?.('resize', schedule)
+          vv?.removeEventListener?.('scroll', schedule)
+        }
+      }, [open])
+
+      // 展开后的落焦：桌面直接进搜索框（autoFocus）；触屏落到浮层本身——
+      // 读屏会念出"选择模型"对话框，又不会调起软键盘
+      useEffect(() => {
+        if (open && touch) popoverRef.current?.focus({ preventScroll: true })
+      }, [open, touch])
+
       // 高亮项滚进列表的可视区。只滚列表自己：scrollIntoView 会连文档一起
-      // 滚，而浮层的 scroll 监听会把文档滚动当成"该收起了"。
+      // 滚，而文档滚动会让触发按钮挪位。
       useEffect(() => {
         if (!open) return
         const list = popoverRef.current?.querySelector('[role="listbox"]')
         const item = list?.querySelector('[data-active="true"]')
         const listBox = list?.getBoundingClientRect()
         const itemBox = item?.getBoundingClientRect()
-        if (listBox === undefined || itemBox === undefined || listBox.height === 0 || itemBox.height === 0) return
+        if (list === null || list === undefined || listBox === undefined || itemBox === undefined
+          || listBox.height === 0 || itemBox.height === 0) return
         if (itemBox.top < listBox.top) list.scrollTop -= listBox.top - itemBox.top + 4
         else if (itemBox.bottom > listBox.bottom) list.scrollTop += itemBox.bottom - listBox.bottom + 4
       }, [open, active, query])
@@ -654,25 +760,15 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
           style: disabled ? { ...css.trigger, opacity: 0.55 } : css.trigger,
           // 展开时按住按钮不抢焦点：否则搜索框一失焦浮层先收起，随后的 click 又把它打开
           onMouseDown: open ? event => event.preventDefault() : undefined,
-          onClick: () => (open ? close(true) : openMenu()),
+          onClick: event => (open ? close(true) : openMenu(event)),
         }, h('span', { style: css.triggerLabel }, selected?.label ?? selected?.title), caret),
         open && anchor !== null ? createPortal(h('div', {
           ref: popoverRef, id: ids.popup, role: 'dialog', 'aria-label': `${name} ${t('pickModel')}`,
+          tabIndex: -1,
           // 浮层里按下不抢搜索框的焦点：点候选、拖列表滚动条时，输入与方向键
           // 状态都还在。搜索框自身除外——否则鼠标没法定位光标、没法拖选。
           onMouseDown: event => { if (event.target?.tagName !== 'INPUT') event.preventDefault() },
-          style: {
-            ...css.popover, left: anchor.left, width: anchor.width,
-            ...(anchor.up ? { bottom: window.innerHeight - anchor.top + 4 } : { top: anchor.bottom + 4 }),
-          },
-        },
-        h('input', {
-          type: 'text', role: 'searchbox', autoFocus: true, value: query, placeholder: t('searchModels'),
-          spellCheck: false, style: css.search, 'aria-label': t('searchModels'), 'aria-controls': ids.list,
-          'aria-activedescendant': shown[active] === undefined ? undefined : `${ids.list}-${shown[active].key}`,
-          onChange: e => { setQuery(e.target.value); setActive(-1) },
-          // 焦点离开搜索框即收起
-          onBlur: () => close(false),
+          // 按键挂在浮层上：焦点在搜索框（桌面）或浮层本身（触屏）时都生效
           onKeyDown: event => {
             // 输入法组字期间的按键不算操作（回车是上屏，Escape 是取消组字）
             if (event.nativeEvent?.isComposing) return
@@ -687,15 +783,36 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
             } else if (event.key === 'Tab') {
               // 焦点同步回到触发按钮，默认行为照常：浏览器从按钮的位置走向下一个控件
               close(false)
-              triggerRef.current?.focus()
+              triggerRef.current?.focus({ preventScroll: true })
             } else if (event.key === 'Escape') {
               event.preventDefault()
               event.stopPropagation()
               close(true)
+            } else if (event.target !== searchRef.current && event.key.length === 1
+              && !event.ctrlKey && !event.metaKey && !event.altKey) {
+              // 焦点在浮层上时直接打字：转进搜索框
+              event.preventDefault()
+              setQuery(event.key)
+              setActive(-1)
+              searchRef.current?.focus()
             }
           },
+          style: {
+            ...css.popover, outline: 'none', left: anchor.left, width: anchor.width, top: anchor.top,
+          },
+        },
+        h('input', {
+          ref: searchRef,
+          type: 'text', role: 'searchbox', autoFocus: !touch, value: query, placeholder: t('searchModels'),
+          spellCheck: false, style: css.search, 'aria-label': t('searchModels'), 'aria-controls': ids.list,
+          'aria-activedescendant': shown[active] === undefined ? undefined : `${ids.list}-${shown[active].key}`,
+          onChange: e => { setQuery(e.target.value); setActive(-1) },
         }),
-        h('ul', { role: 'listbox', id: ids.list, 'aria-label': `${name} ${t('model')}`, style: css.list },
+        h('ul', {
+          role: 'listbox', id: ids.list, 'aria-label': `${name} ${t('model')}`,
+          // 列表最多长到那一侧看得见的高度，软键盘弹出后剩下的空间也放得下
+          style: { ...css.list, maxHeight: anchor.list },
+        },
         shown.map((option, index) => h('li', {
           key: option.key,
           id: `${ids.list}-${option.key}`, role: 'option',
