@@ -9,7 +9,8 @@
  * - `PresetsEditor`「Agent 预设配置」：通用默认路由，加每个领域 Agent 一张
  *   卡片（名称与简介取自已注册的预设名册 `remote.agentPresets.list`）；
  * - `BasicEditor`「基础配置」：占位，一句话说明将来放什么；
- * - `ConfigPage` 外壳：标题、说明、页签栏（多于一个编辑器时才画）。
+ * - `ConfigPage` 外壳：标题、说明、页签栏（多于一个编辑器时才画）；
+ * - `Tip`：轻提示气泡（悬停 / 聚焦弹一句话，可选只在截断时弹）。
  *
  * 入口三处，都读写官方 configForms 活表单（volatile 设置通道）：
  * - `plugins.bundle.config`（key = 包名）：插件页的配置卡片——点插件行进入后、
@@ -447,6 +448,10 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
 .yak-tabLabel{position:relative}
 .yak-tabLabel[data-marked]::after{content:"";position:absolute;top:50%;left:100%;width:6px;height:6px;margin:-3px 0 0 6px;border-radius:50%;background:currentColor}
 @media (prefers-reduced-motion:reduce){.yak-tabs[data-pill]::before,.yak-tab{transition:none}}
+/* 轻提示气泡：深色底反色字，随主题反转；portal 到 body，fixed 定位（见 Tip） */
+.yak-tip{position:fixed;z-index:60;max-width:320px;padding:4px 10px;border-radius:var(--dsw-radius-sm,8px);background:var(--dsw-alias-label-primary,#333);color:var(--dsw-alias-bg-layer-3,#fff);font-size:11px;line-height:1.45;text-align:left;box-shadow:0 2px 8px #14141333;overflow-wrap:anywhere}
+.yak-tipArrow{position:absolute;background:inherit}
+@media (forced-colors:active){.yak-tip{outline:1px solid CanvasText}}
 /* 开关：input 视觉上隐掉（sr-only，仍可聚焦），轨道 + 圆点画开关；文字在右侧 12px 次要色 */
 .yak-switch{display:inline-flex;align-items:center;gap:8px;font-size:12px;line-height:16px;color:var(--dsw-alias-label-secondary);cursor:pointer}
 .yak-switchBox{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -588,6 +593,110 @@ body[data-ds-dark-theme] .yak-switchBox:checked+.yak-switchTrack{background:colo
 
     const h = React.createElement
     const statusLine = (text, style, role) => h('p', { style: style ?? css.status, role }, text)
+
+    /**
+     * 轻提示（参考 we-portal 的 WeTip）：悬停 / 聚焦触发器弹出深色小气泡，移开 /
+     * 失焦 / Escape 即关。content 为空（null / undefined / ''）时直接透传 children，
+     * 不挂事件不注入 aria——供条件提示。定位：气泡 portal 到 body 且 position:fixed
+     * （不被容器的 overflow 裁剪），按触发器 rect 实测落位，滚动 / 缩放跟随重算；
+     * placement 'auto' 上方优先（同原生 title 直觉），显式方向空间不足翻对侧；交叉轴
+     * 居中后夹回视口。无障碍：气泡 role=tooltip，打开时经 aria-describedby 注入触发器。
+     * 与 WeTip 的差别：纯内联样式 + 面板 style 元素（本插件的画法），悬停 200ms 延迟，
+     * onlyWhenTruncated 按行数或宽度实测截断才弹（数据标记 data-yak-overflow 的元素，
+     * 兜底首个子元素）。
+     */
+    function Tip({ content, placement = 'auto', offset = 6, as = 'span', onlyWhenTruncated = false, children }) {
+      const hasContent = content !== undefined && content !== null && content !== ''
+      const tipId = `yushe-agent-kit-tip-${useId().replaceAll(':', '')}`
+      const [open, setOpen] = useState(false)
+      const [pos, setPos] = useState(null)
+      const wrapRef = useRef(null)
+      const layerRef = useRef(null)
+      const timer = useRef(undefined)
+      useEffect(() => () => window.clearTimeout(timer.current), [])
+      const spaceOf = (side, rect, vw, vh) => side === 'top' ? rect.top : side === 'bottom' ? vh - rect.bottom : side === 'left' ? rect.left : vw - rect.right
+      const opposite = side => side === 'top' ? 'bottom' : side === 'bottom' ? 'top' : side === 'left' ? 'right' : 'left'
+      const place = () => {
+        const wrap = wrapRef.current
+        const layer = layerRef.current
+        if (wrap === null || layer === null) return
+        const trigger = wrap.firstElementChild instanceof Element ? wrap.firstElementChild : wrap
+        const rect = trigger.getBoundingClientRect()
+        const w = layer.offsetWidth
+        const height = layer.offsetHeight
+        const vw = window.innerWidth
+        const vh = window.innerHeight
+        const need = side => (side === 'top' || side === 'bottom' ? height : w) + offset
+        let side
+        if (placement === 'auto') {
+          side = spaceOf('top', rect, vw, vh) >= need('top') ? 'top'
+            : spaceOf('bottom', rect, vw, vh) >= need('bottom') ? 'bottom'
+            : spaceOf('right', rect, vw, vh) >= spaceOf('left', rect, vw, vh) ? 'right' : 'left'
+        } else {
+          side = placement
+          if (spaceOf(side, rect, vw, vh) < need(side) && spaceOf(opposite(side), rect, vw, vh) > spaceOf(side, rect, vw, vh)) side = opposite(side)
+        }
+        const clamp = (value, max) => Math.min(Math.max(value, 6), Math.max(6, max))
+        const left = side === 'top' || side === 'bottom'
+          ? clamp(rect.left + rect.width / 2 - w / 2, vw - w - 6)
+          : side === 'left' ? rect.left - w - offset : rect.right + offset
+        const top = side === 'left' || side === 'right'
+          ? clamp(rect.top + rect.height / 2 - height / 2, vh - height - 6)
+          : side === 'top' ? rect.top - height - offset : rect.bottom + offset
+        setPos(prev => (prev !== null && prev.left === left && prev.top === top && prev.side === side ? prev : { left, top, side }))
+      }
+      useLayoutEffect(() => { if (open) place() })
+      useEffect(() => {
+        if (!open) return undefined
+        const follow = () => place()
+        window.addEventListener('scroll', follow, { capture: true, passive: true })
+        window.addEventListener('resize', follow)
+        const onKey = event => { if (event.key === 'Escape') setOpen(false) }
+        window.addEventListener('keydown', onKey)
+        return () => {
+          window.removeEventListener('scroll', follow, { capture: true })
+          window.removeEventListener('resize', follow)
+          window.removeEventListener('keydown', onKey)
+        }
+      }, [open])
+      const show = () => {
+        if (onlyWhenTruncated) {
+          const wrap = wrapRef.current
+          const target = wrap === null ? null : wrap.querySelector('[data-yak-overflow]')
+            ?? (wrap.firstElementChild instanceof Element ? wrap.firstElementChild : null)
+          if (target === null || (target.scrollHeight <= target.clientHeight && target.scrollWidth <= target.clientWidth)) return
+        }
+        window.clearTimeout(timer.current)
+        timer.current = window.setTimeout(() => setOpen(true), 200)
+      }
+      const hide = () => { window.clearTimeout(timer.current); setOpen(false) }
+      const wrapProps = hasContent
+        ? { onMouseEnter: show, onMouseLeave: hide, onFocusCapture: show, onBlurCapture: hide }
+        : {}
+      return h(React.Fragment, null,
+        h(as, { ref: wrapRef, style: as === 'span' ? { display: 'inline-flex', minWidth: 0 } : { minWidth: 0 }, ...wrapProps },
+          React.isValidElement(children) && hasContent
+            ? React.cloneElement(children, { 'aria-describedby': open ? tipId : undefined })
+            : children),
+        open && hasContent ? createPortal(
+          h('div', { id: tipId, role: 'tooltip', ref: layerRef, className: 'yak-tip',
+            style: pos === null ? { visibility: 'hidden' } : { left: pos.left, top: pos.top }, onMouseEnter: hide },
+            pos === null ? null : h('span', {
+              'aria-hidden': true, className: 'yak-tipArrow',
+              style: {
+                clipPath: pos.side === 'top' ? 'polygon(50% 100%, 0 0, 100% 0)'
+                  : pos.side === 'bottom' ? 'polygon(50% 0, 0 100%, 100% 100%)'
+                    : pos.side === 'left' ? 'polygon(100% 50%, 0 0, 0 100%)' : 'polygon(0 50%, 100% 0, 100% 100%)',
+                ...(pos.side === 'top' ? { bottom: -4, left: '50%', marginLeft: -8, width: 16, height: 4 }
+                  : pos.side === 'bottom' ? { top: -4, left: '50%', marginLeft: -8, width: 16, height: 4 }
+                    : pos.side === 'left' ? { right: -4, top: '50%', marginTop: -8, width: 4, height: 16 }
+                      : { left: -4, top: '50%', marginTop: -8, width: 4, height: 16 }),
+              },
+            }),
+            content),
+          document.body) : null,
+      )
+    }
 
     // ── 自动保存：改一下存一下，没有保存按钮 ─────────────────────────────
     /**
@@ -1571,7 +1680,8 @@ body[data-ds-dark-theme] .yak-switchBox:checked+.yak-switchTrack{background:colo
             toggle(skill, t('enabled'), t('skillEnabledHint'), line.enabled && !broken, off || broken, 'enabled', describedBy, true)),
           broken ? note : h(React.Fragment, null,
             skill.description
-              ? h('p', { style: { ...css.skillDesc, ...css.clamp2 }, className: 'yak-skillDesc', title: skill.description }, skill.description)
+              ? h(Tip, { as: 'div', onlyWhenTruncated: true, content: skill.description },
+                  h('p', { style: { ...css.skillDesc, ...css.clamp2 }, className: 'yak-skillDesc', 'data-yak-overflow': true }, skill.description))
               : null,
             h('div', { style: line.enabled ? css.invocation : { ...css.invocation, ...DIM } },
               h('label', { style: css.invocationRow },
