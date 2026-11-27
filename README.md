@@ -64,7 +64,7 @@ npx @leiax00/yushe-agent-kit install claude . # 项目级：kit 全量落位 .ag
 npx @leiax00/yushe-agent-kit doctor           # 诊断遮蔽、双源、失效软链
 ```
 
-DSH 也可以一步装整体插件（skills + rules + presets 一个包全包，与上面二选一；Plugin Manager 中组件行分别显示为 Yushe Agent Kit Skills、Yushe Agent Kit Rules 与 Yushe agent kit，预设行的模型路由在插件详情页配置卡片中编辑）：
+DSH 也可以一步装整体插件（skills + rules + presets 一个包全包，与上面二选一；Plugin Manager 中显示为「语枢套件」及其下的技能 / 规则 / Agent 预设三个组件行；技能行与预设行的「配置」按钮分别打开技能开关与模型路由配置）：
 
 ```bash
 dsh plugin add @leiax00/yushe-agent-kit
