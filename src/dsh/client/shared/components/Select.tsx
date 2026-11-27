@@ -2,6 +2,7 @@ import { React } from '@shared/lib/runtime'
 import { createPortal } from '@shared/lib/runtime'
 import { cn } from '@shared/lib/cn'
 import { Caret, CheckIcon } from './icons'
+import { LAYER } from '@shared/lib/layers'
 
 export interface SelectOption { value: string; label: string }
 export interface SelectProps {
@@ -109,7 +110,7 @@ export function Select({ value, options, onChange, disabled, describedBy, classN
       {open && createPortal(
         <div
           ref={menuRef} id={id} role="menu" aria-label={ariaLabel} tabIndex={-1} onKeyDown={onMenuKeyDown}
-          className="yak-selMenu yak-ui fixed z-70 flex flex-col min-w-0 max-h-50 overflow-y-auto p-1 rounded-md yak-menu-fill shadow-menu outline-none forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-CanvasText"
+          className={cn(`yak-selMenu yak-ui fixed ${LAYER.menu} flex flex-col min-w-0 max-h-50 overflow-y-auto p-1 rounded-md yak-menu-fill shadow-menu outline-none forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-CanvasText`)}
           style={pos === null ? { visibility: 'hidden' } : { left: pos.left, top: pos.top, minWidth: pos.width }}
         >
           {options.map(option => (

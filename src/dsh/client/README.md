@@ -21,7 +21,8 @@ styles/               Tailwind 入口、设计令牌、组件级样式
    各模块写 `import { React } from '@shared/lib/runtime'`，JSX 用经典转换（`React.createElement`）。
 2. **不能有全局样式。** 不引 preflight，工具类不进 `@layer`（宿主样式都是未分层的）；带状态的规则只作用于 `.yak-ui`。
    样式表随配置页挂载为一个 `<style>`，卸载即移除。
-3. **颜色只用宿主 token。** `styles/tokens.css` 把 we-portal 的语义名（ink / line / surface / blue / tip…）映射到
+3. **portal 到 body 的浮层层级必须高于 1101。** 宿主的面板 / 弹窗自己就在 1000 ~ 1101 层；层级只用 `@shared/lib/layers` 里的常量。
+4. **颜色只用宿主 token。** `styles/tokens.css` 把 we-portal 的语义名（ink / line / surface / blue / tip…）映射到
    `--dsw-alias-*`，所以明暗主题跟着宿主走，we-portal 的组件代码可以近乎原样搬过来。
 
 ## 命令

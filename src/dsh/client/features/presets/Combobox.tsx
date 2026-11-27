@@ -3,6 +3,7 @@ import { createPortal } from '@shared/lib/runtime'
 import { cn } from '@shared/lib/cn'
 import { isTouchUI } from '@shared/hooks/useTouchUI'
 import { measureAnchor, type Anchor } from '@shared/lib/position'
+import { LAYER } from '@shared/lib/layers'
 import { cancelFrame, nextFrame, type Frame } from '@shared/lib/frames'
 import { Caret, CheckIcon, CloseIcon } from '@shared/components/icons'
 import { useT } from '@features/config/context'
@@ -232,7 +233,7 @@ export function Combobox({ value, options, onPick, disabled, name, note }: Combo
               searchRef.current?.focus()
             }
           }}
-          className="yak-popover yak-ui fixed z-[1001] grid p-1 box-border border-0 rounded-md yak-menu-fill shadow-popover text-ink outline-none"
+          className={cn(`yak-popover yak-ui fixed ${LAYER.popover} grid p-1 box-border border-0 rounded-md yak-menu-fill shadow-popover text-ink outline-none`)}
           style={{ left: anchor.left, width: anchor.width, top: anchor.top }}
         >
           <div className="relative mt-0.5 mb-[3px]">

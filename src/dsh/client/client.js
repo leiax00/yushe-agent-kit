@@ -622,6 +622,15 @@ var YusheAgentKitClient = (() => {
 .z-\\[1001\\] {
   z-index: 1001;
 }
+.z-\\[1101\\] {
+  z-index: 1101;
+}
+.z-\\[1102\\] {
+  z-index: 1102;
+}
+.z-\\[1103\\] {
+  z-index: 1103;
+}
 .col-\\[1\\/-1\\] {
   grid-column: 1/-1;
 }
@@ -1731,6 +1740,16 @@ body[data-ds-dark-theme] .yak-tabs::before, body[data-ds-dark-theme] .yak-tabs:n
     };
   }
 
+  // src/dsh/client/shared/lib/layers.ts
+  var LAYER = {
+    /** 模型下拉（带搜索的候选浮层）。 */
+    popover: "z-[1101]",
+    /** 菜单：调用方下拉。要盖得住模型下拉之外的一切，包括气泡所指向的触发器。 */
+    menu: "z-[1102]",
+    /** 轻提示气泡：永远最上面。 */
+    tip: "z-[1103]"
+  };
+
   // src/dsh/client/shared/lib/frames.ts
   function nextFrame(callback) {
     return typeof requestAnimationFrame === "function" ? requestAnimationFrame(callback) : window.setTimeout(callback, 16);
@@ -1922,7 +1941,7 @@ body[data-ds-dark-theme] .yak-tabs::before, body[data-ds-dark-theme] .yak-tabs:n
               searchRef.current?.focus();
             }
           },
-          className: "yak-popover yak-ui fixed z-[1001] grid p-1 box-border border-0 rounded-md yak-menu-fill shadow-popover text-ink outline-none",
+          className: cn(`yak-popover yak-ui fixed ${LAYER.popover} grid p-1 box-border border-0 rounded-md yak-menu-fill shadow-popover text-ink outline-none`),
           style: { left: anchor.left, width: anchor.width, top: anchor.top }
         },
         /* @__PURE__ */ React.createElement("div", { className: "relative mt-0.5 mb-[3px]" }, /* @__PURE__ */ React.createElement(
@@ -2286,7 +2305,7 @@ body[data-ds-dark-theme] .yak-tabs::before, body[data-ds-dark-theme] .yak-tabs:n
           "aria-label": ariaLabel,
           tabIndex: -1,
           onKeyDown: onMenuKeyDown,
-          className: "yak-selMenu yak-ui fixed z-70 flex flex-col min-w-0 max-h-50 overflow-y-auto p-1 rounded-md yak-menu-fill shadow-menu outline-none forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-CanvasText",
+          className: cn(`yak-selMenu yak-ui fixed ${LAYER.menu} flex flex-col min-w-0 max-h-50 overflow-y-auto p-1 rounded-md yak-menu-fill shadow-menu outline-none forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-CanvasText`),
           style: pos === null ? { visibility: "hidden" } : { left: pos.left, top: pos.top, minWidth: pos.width }
         },
         options.map((option) => /* @__PURE__ */ React.createElement(
@@ -2406,7 +2425,7 @@ body[data-ds-dark-theme] .yak-tabs::before, body[data-ds-dark-theme] .yak-tabs:n
           role: "tooltip",
           ref: layerRef,
           onMouseEnter: hide,
-          className: "yak-tip yak-ui fixed z-60 max-w-80 px-2.5 py-1 rounded-md bg-tip text-11 leading-[1.45] text-tip-ink shadow-tip text-left [overflow-wrap:anywhere] forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-[CanvasText]",
+          className: cn(`yak-tip yak-ui fixed ${LAYER.tip} max-w-80 px-2.5 py-1 rounded-md bg-tip text-11 leading-[1.45] text-tip-ink shadow-tip text-left [overflow-wrap:anywhere] forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-[CanvasText]`),
           style: pos === null ? { visibility: "hidden" } : { left: pos.left, top: pos.top }
         },
         pos === null ? null : /* @__PURE__ */ React.createElement("span", { "aria-hidden": true, className: "yak-tipArrow absolute bg-inherit", style: { clipPath: ARROW[pos.side].clip, ...ARROW[pos.side].style } }),

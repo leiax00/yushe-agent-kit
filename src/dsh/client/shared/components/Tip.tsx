@@ -1,6 +1,7 @@
 import { React } from '@shared/lib/runtime'
 import { createPortal } from '@shared/lib/runtime'
 import { cn } from '@shared/lib/cn'
+import { LAYER } from '@shared/lib/layers'
 
 type TipSide = 'top' | 'bottom' | 'left' | 'right'
 export type TipPlacement = 'auto' | TipSide
@@ -136,7 +137,7 @@ export function Tip({ content, placement = 'auto', offset = 6, as: Tag = 'span',
       {open && hasContent && createPortal(
         <div
           id={tipId} role="tooltip" ref={layerRef} onMouseEnter={hide}
-          className="yak-tip yak-ui fixed z-60 max-w-80 px-2.5 py-1 rounded-md bg-tip text-11 leading-[1.45] text-tip-ink shadow-tip text-left [overflow-wrap:anywhere] forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-[CanvasText]"
+          className={cn(`yak-tip yak-ui fixed ${LAYER.tip} max-w-80 px-2.5 py-1 rounded-md bg-tip text-11 leading-[1.45] text-tip-ink shadow-tip text-left [overflow-wrap:anywhere] forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-[CanvasText]`)}
           style={pos === null ? { visibility: 'hidden' } : { left: pos.left, top: pos.top }}
         >
           {pos === null ? null : <span aria-hidden className="yak-tipArrow absolute bg-inherit" style={{ clipPath: ARROW[pos.side].clip, ...ARROW[pos.side].style }} />}
