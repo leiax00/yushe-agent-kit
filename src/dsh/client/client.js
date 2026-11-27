@@ -4,7 +4,7 @@
  * 两节）。
  *
  * 页面 = 两个编辑器 + 一个占位页 + 一个外壳：
- * - `SkillsEditor`「技能配置」：套件自带的技能一张表格，一行一个，三个开关
+ * - `SkillsEditor`「技能配置」：套件自带的技能一张卡片，流式排布，简介至多两行
  *   （启用 / 模型可调用 / 用户可调用）；
  * - `PresetsEditor`「Agent 预设配置」：通用默认路由，加每个领域 Agent 一张
  *   卡片（名称与简介取自已注册的预设名册 `remote.agentPresets.list`）；
@@ -137,9 +137,6 @@ window.__ModuleLoader__.load({
         skillBroken: '无法加载：',
         skillOffNote: '已关闭：模型看不到这个技能，也不能用 / 调用。调用方式会保留，重新开启后照旧生效。',
         nobodyMayInvoke: '模型与用户都已关闭：这个技能实际上不会出现。',
-        colSkill: '技能',
-        colDesc: '简介',
-        userInvocableCol: '用户可调用',
         offTag: '已关闭',
         nobodyTag: '未开放调用',
         skillsRules: '只关掉「模型可调用」的技能，仍可在输入框里用 / 加技能名手动调用；项目或用户目录里的同名技能不受这里的开关影响。',
@@ -223,9 +220,6 @@ window.__ModuleLoader__.load({
         skillBroken: 'Cannot be loaded: ',
         skillOffNote: 'Off: the model no longer sees this skill and / cannot invoke it. The invocation switches are kept and apply again once it is back on.',
         nobodyMayInvoke: 'Neither the model nor the user may invoke it: this skill does not show up anywhere.',
-        colSkill: 'Skill',
-        colDesc: 'Description',
-        userInvocableCol: 'User may invoke',
         offTag: 'Off',
         nobodyTag: 'Not invocable',
         skillsRules: 'A skill that only turns off "Model may invoke" stays available as / plus its name. Same-name skills in project or user directories ignore the switches here.',
@@ -359,8 +353,13 @@ window.__ModuleLoader__.load({
       note: { padding: '8px 10px', fontSize: 12, lineHeight: 1.5, color: 'var(--dsw-alias-label-tertiary, inherit)' },
       // 卡片：能放得下就一行两张（设置面板的内容列约 564px），窄容器自动退回一张
       stack: { display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fill, minmax(252px, 1fr))' },
+      // 技能卡片：流式排布，放得下几张排几张，宽度有下限，同一行等高
+      skillStack: {
+        display: 'grid', gap: 12, alignItems: 'stretch',
+        gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 228px), 1fr))', maxWidth: 760,
+      },
       card: {
-        display: 'flex', flexDirection: 'column', gap: 8, padding: 12,
+        display: 'flex', flexDirection: 'column', gap: 8, padding: '12px 14px',
         border: '1px solid var(--dsw-alias-border-l3, rgba(128,128,128,.25))',
         borderRadius: 'var(--dsw-radius-md, 8px)',
         background: 'var(--dsw-alias-bg-layer-2, transparent)',
@@ -368,14 +367,18 @@ window.__ModuleLoader__.load({
       cardHead: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
       cardMain: { minWidth: 0, flex: '1 1 0' },
       cardTitle: { fontSize: 14, fontWeight: 600, lineHeight: 1.5, color: 'var(--dsw-alias-label-primary, inherit)' },
-      // 技能名：等宽字体（它就是 / 命令与 frontmatter 里的标识），长了允许折行
+      // 技能名：标识就是 / 命令里的那串字，长了允许折行；字重放轻，与正文一个字体
       skillName: {
-        fontSize: 14, fontWeight: 600, lineHeight: 1.5, overflowWrap: 'anywhere',
-        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+        fontSize: 13, fontWeight: 500, lineHeight: '20px', letterSpacing: '0.01em', overflowWrap: 'anywhere',
         color: 'var(--dsw-alias-label-primary, inherit)',
       },
-      // 技能的两种调用方式：一行里并排，窄卡片自动换行
-      invocation: { display: 'flex', alignItems: 'center', gap: '2px 16px', flexWrap: 'wrap' },
+      // 技能的两种调用方式：一行里并排，窄卡片自动换行；压在卡片底部
+      invocation: { display: 'flex', alignItems: 'center', gap: '4px 16px', flexWrap: 'wrap', marginTop: 'auto' },
+      toggleLabel: { display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--dsw-alias-label-secondary, inherit)', cursor: 'pointer' },
+      // 卡片里的简介：至多两行，超出省略（全文在悬停提示里）
+      skillDesc: { margin: 0, fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-secondary, inherit)' },
+      // 按行数裁（旧内核退化为不裁，文字完整）
+      clamp2: { display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2, overflow: 'hidden', overflowWrap: 'anywhere' },
       saveBtn: {
         appearance: 'none', fontFamily: 'inherit', fontSize: 13, lineHeight: 1.5, padding: '5px 14px',
         borderRadius: 'var(--dsw-radius-md, 8px)', cursor: 'pointer', border: '1px solid transparent',
@@ -389,33 +392,18 @@ window.__ModuleLoader__.load({
         fontFamily: 'inherit', fontSize: 13, lineHeight: 1.5, color: 'var(--dsw-alias-label-primary, inherit)',
       },
       actions: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
-      // 技能表格：固定布局（列宽写在 colgroup 里），单元格内容超出即省略
-      table: { width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed', fontSize: 13 },
-      th: {
-        textAlign: 'left', fontWeight: 500, fontSize: 12, lineHeight: '18px', padding: '6px 8px', whiteSpace: 'nowrap',
-        color: 'var(--dsw-alias-label-secondary, inherit)',
-        borderBottom: '1px solid var(--dsw-alias-border-l3, rgba(128,128,128,.25))',
-      },
-      switchHead: { textAlign: 'center', whiteSpace: 'normal' },
-      cell: {
-        padding: '6px 8px', height: 40, boxSizing: 'border-box', verticalAlign: 'middle', overflow: 'hidden',
-        borderBottom: '1px solid var(--dsw-alias-border-l3, rgba(128,128,128,.25))',
-      },
-      switchCell: { textAlign: 'center' },
-      // 开关格里的热区：撑满整格（单元格本身裁切溢出）
-      hit: { display: 'flex', justifyContent: 'center', padding: '10px 0', margin: '-10px 0', cursor: 'pointer' },
       clamp: { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
       // 技能行里的小标签（已关闭 / 不可调用），全文在悬停提示与读屏文字里
-      rowNote: { display: 'flex', alignItems: 'center', gap: 6, marginTop: 2, overflow: 'hidden' },
+      rowNote: { display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, overflow: 'hidden' },
       tag: {
-        fontSize: 11, lineHeight: '16px', padding: '0 6px', flex: 'none',
+        fontSize: 11, lineHeight: '16px', padding: '0 6px', flex: 'none', fontWeight: 400,
         borderRadius: 'var(--dsw-radius-sm, 6px)',
         background: 'var(--dsw-alias-interactive-bg-hover, rgba(128,128,128,.15))',
         color: 'var(--dsw-alias-label-secondary, inherit)',
       },
       status: { margin: 0, fontSize: 13, color: 'var(--dsw-alias-label-secondary, inherit)' },
       hint: { margin: 0, fontSize: 12, lineHeight: 1.6, color: 'var(--dsw-alias-label-tertiary, inherit)' },
-      error: { margin: 0, fontSize: 13, color: 'var(--dsw-alias-label-error, inherit)' },
+      error: { margin: 0, fontSize: 12, color: 'var(--dsw-alias-label-error, inherit)' },
     }
 
     /**
@@ -448,8 +436,6 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
 .yak-search:focus{outline:none}
 /* iOS 聚焦字号小于 16px 的输入框会自动放大整页（会话里的选择器同样处理） */
 @media (pointer:coarse){.yak-search{font-size:16px}}
-/* 技能表格放不下时（手机）收起简介列，三个开关列留着 */
-@media (max-width:600px){.yak-skillDescCol,.yak-skillDesc{display:none}}
 `
 
     /**
@@ -1467,10 +1453,10 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
     }
 
     /**
-     * 「技能配置」：套件自带的技能一张表格，一行一个——技能、简介（过长省略，
-     * 悬停看全文；手机上收起这一列）、三个开关（启用 / 模型可调用 / 用户可调用）。
-     * 改一下存一下（见自动保存）。清单走宿主半自建的只读 route；设置读写
-     * configForms 活表单。
+     * 「技能配置」：一个技能一张卡片，流式排布（放得下几张排几张，同一行
+     * 等高）；卡内是技能名 + 启用开关、简介（至多两行，悬停看全文）、两种
+     * 调用方式（模型可调用 / 用户可调用）。改一下存一下（见自动保存）。
+     * 清单走宿主半自建的只读 route；设置读写 configForms 活表单。
      * @param section 服务端当前值（{items}，plain）；undefined 表示尚未拿到，
      *   或（stale 时）宿主半还是旧结构。
      */
@@ -1484,7 +1470,7 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
       const draft = server === null || state.patches.length === 0
         ? server
         : state.patches.reduce((value, change) => change(value), cloneSkills(server))
-      // 行内说明文字的 id：同一页里各行各不相同，供开关的 aria-describedby 指过来
+      // 卡片内说明文字的 id：同一页里各卡片不相同，供开关的 aria-describedby 指过来
       const hintPrefix = `yushe-agent-kit-skill-${useId().replaceAll(':', '')}`
 
       if (draft === null) return statusLine(hostStale ? t('skillsStale') : (loading ? t('loading') : t('unavailable')), css.status, 'status')
@@ -1498,31 +1484,35 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
       const ready = listNote === null && list.length > 0
       const needle = filter.trim().toLowerCase()
       const lines = skillMap(draft.items)
-      const rows = list.map(skill => ({
+      const cards = list.map(skill => ({
         skill,
         line: lines.get(skill.name) ?? DEFAULT_SKILL,
         search: `${skill.name} ${skill.description ?? ''}`.toLowerCase(),
       }))
-      const shown = needle === '' ? rows : rows.filter(row => row.search.includes(needle))
+      const shown = needle === '' ? cards : cards.filter(card => card.search.includes(needle))
       const off = writable === false
       // 草稿是整节 {items}：改的是其中一行
       // 值现在就取出来（见下）：修改是个纯函数，重试 / 重算时会重新落到最新值上
       const setLine = (skill, field, value) => edit('skills', source,
         (current => ({ items: withSkillLine(current.items, skill.name, (line => ({ ...line, [field]: value }))) })))
-      const box = (skill, text, title, checked, disabled, onChange, describedBy) => h('input', {
-        type: 'checkbox', checked, disabled, title, 'aria-label': `${skill.name} ${text}`,
-        'aria-describedby': describedBy, onChange,
-      })
-      // 一行一个技能：技能名、简介（超出省略）、三个开关。关掉的技能谈不上从哪里
-      // 调用：两个调用开关跟着变灰。加载不了的技能只说明原因。
-      // 说明不只靠悬停提示：关掉时、两个调用方式都关掉时，技能名下一枚小标签，
-      // 开关经 aria-describedby 指向它（id 只给页面上确实画出来的那一句）
-      const row = ({ skill, line }) => {
+      // 带文字的开关：点文字也能拨
+      const toggle = (skill, text, title, checked, disabled, field, describedBy) => h('label', { style: css.toggleLabel, title },
+        h('input', {
+          type: 'checkbox', checked, disabled, 'aria-label': `${skill.name} ${text}`,
+          'aria-describedby': describedBy, onChange: e => setLine(skill, field, e.target.checked),
+        }),
+        text)
+      // 一个技能一张卡片：名称 + 启用开关，简介，两种调用方式（关掉的技能谈不上
+      // 从哪里调用：两个调用开关跟着变灰）；加载不了的技能只说明原因。
+      // 说明不只靠悬停提示：关掉时、两个调用方式都关掉时，卡片上一枚小标签，
+      // 开关经 aria-describedby 指向它后面那句全文（id 只给页面上确实画出来的那一句）
+      const skillCard = ({ skill, line }) => {
         const broken = skill.error !== undefined
         const nobody = line.enabled && !line.modelInvocable && !line.userInvocable
         const noteId = `${hintPrefix}-${skill.name}`
         const note = broken
-          ? h('div', { style: { ...css.error, ...css.clamp }, id: noteId, role: 'alert', title: t('skillBroken') + String(skill.error).split('\n')[0] }, t('skillBroken') + String(skill.error).split('\n')[0])
+          ? h('p', { style: css.error, id: noteId, role: 'alert', title: t('skillBroken') + String(skill.error).split('\n')[0] },
+              t('skillBroken') + String(skill.error).split('\n')[0])
           : !line.enabled || nobody
             ? h('div', { style: css.rowNote, title: t(!line.enabled ? 'skillOffNote' : 'nobodyMayInvoke') },
                 h('span', { style: css.tag, className: 'yak-tag' }, t(!line.enabled ? 'offTag' : 'nobodyTag')),
@@ -1530,24 +1520,23 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
             : null
         const describedBy = note === null ? undefined : noteId
         const locked = off || broken
-        return h('tr', { key: skill.name, 'data-skill': skill.name, ...(!line.enabled ? { 'data-state': 'off' } : {}) },
-          h('th', { style: { ...css.cell, textAlign: 'left', fontWeight: 400 }, scope: 'row' },
-            h('div', { style: { ...css.skillName, ...css.clamp }, title: skill.name }, skill.name),
-            note,
-          ),
-          h('td', { style: { ...css.cell, ...css.clamp }, className: 'yak-skillDesc', title: skill.description }, skill.description ?? ''),
-          switchCell(box(skill, t('enabled'), t('skillEnabledHint'), line.enabled && !broken, locked,
-              e => setLine(skill, 'enabled', e.target.checked), describedBy)),
-          switchCell(box(skill, t('modelInvocable'), t('modelInvocableHint'), line.modelInvocable, locked || !line.enabled,
-              e => setLine(skill, 'modelInvocable', e.target.checked), describedBy)),
-          switchCell(box(skill, t('userInvocable', { name: skill.name }), t('userInvocableHint'), line.userInvocable, locked || !line.enabled,
-              e => setLine(skill, 'userInvocable', e.target.checked), describedBy)),
+        return h('div', {
+          key: skill.name, style: css.card, role: 'group', 'aria-label': skill.name,
+          'data-skill': skill.name, ...(!line.enabled ? { 'data-state': 'off' } : {}),
+        },
+          h('div', { style: css.cardHead },
+            h('div', { style: css.cardMain }, h('div', { style: css.skillName, title: skill.name }, skill.name)),
+            toggle(skill, t('enabled'), t('skillEnabledHint'), line.enabled && !broken, locked, 'enabled', describedBy)),
+          broken ? note : h(React.Fragment, null,
+            skill.description
+              ? h('p', { style: { ...css.skillDesc, ...css.clamp2 }, className: 'yak-skillDesc', title: skill.description }, skill.description)
+              : null,
+            h('div', { style: line.enabled ? css.invocation : { ...css.invocation, ...DIM } },
+              toggle(skill, t('modelInvocable'), t('modelInvocableHint'), line.modelInvocable, locked || !line.enabled, 'modelInvocable', describedBy),
+              toggle(skill, t('userInvocable', { name: skill.name }), t('userInvocableHint'), line.userInvocable, locked || !line.enabled, 'userInvocable', describedBy)),
+            note),
         )
       }
-      // 开关格：整格都是点击热区（复选框本身只有十几像素）
-      const switchCell = input => h('td', { style: { ...css.cell, ...css.switchCell } },
-        h('label', { style: css.hit }, input))
-      const head = (label, extra) => h('th', { style: { ...css.th, ...extra }, scope: 'col' }, label)
       return h('div', { style: css.tabBody },
         h(StatusLine, { t, name: 'skills', state, writable, savedText: t('savedSkills'), blockedLine: '' }),
         list.length === 0
@@ -1555,23 +1544,11 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
           : h('div', { style: css.block, role: 'group', 'aria-label': t('tabSkills') },
             h(FilterBar, {
               value: filter, onChange: onFilterChange, placeholder: t('filterSkills'),
-              countKey: 'skillCount', total: rows.length, shown: shown.length, t,
+              countKey: 'skillCount', total: cards.length, shown: shown.length, t,
             }),
             shown.length === 0
               ? statusLine(t('noMatchSkills'), css.hint)
-              : h('div', { className: 'yak-skillTable', style: { overflowX: 'auto' } },
-                h('table', { style: css.table },
-                  // 列宽写死（固定布局）：简介吃剩余宽度，三个开关列等宽
-                  h('colgroup', null,
-                    h('col', { style: { width: '34%' } }),
-                    h('col', { className: 'yak-skillDescCol' }),
-                    h('col', { style: { width: 80 } }), h('col', { style: { width: 80 } }), h('col', { style: { width: 80 } })),
-                  h('thead', null, h('tr', null,
-                    head(t('colSkill')),
-                    h('th', { style: css.th, scope: 'col', className: 'yak-skillDesc' }, t('colDesc')),
-                    head(t('enabled'), css.switchHead), head(t('modelInvocable'), css.switchHead), head(t('userInvocableCol'), css.switchHead))),
-                  h('tbody', null, shown.map(row)))),
-            ),
+              : h('div', { style: css.skillStack }, shown.map(skillCard))),
         ready ? h('p', { style: css.hint }, t('skillsRules')) : null,
       )
     }
