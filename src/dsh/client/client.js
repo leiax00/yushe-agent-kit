@@ -251,7 +251,7 @@ window.__ModuleLoader__.load({
     /** 半透明：只读 / 不可用的控件与说明。 */
     const DIM = { opacity: 0.55 }
     const css = {
-      panel: { display: 'grid', gap: 12, padding: '4px 0', maxWidth: 720 },
+      panel: { display: 'grid', gap: 12, padding: '4px 0' },
       title: { margin: 0, fontSize: 18, fontWeight: 600, color: 'var(--dsw-alias-label-primary, inherit)' },
       // 插件页卡片的小标题：与该页各节的小标题同一规格（h4，14px / 20px / 500）
       sectionTitle: { margin: 0, fontSize: 14, lineHeight: '20px', fontWeight: 500, color: 'var(--dsw-alias-label-primary, inherit)' },
@@ -360,7 +360,7 @@ window.__ModuleLoader__.load({
       // 技能卡片：流式排布，放得下几张排几张，宽度有下限，同一行等高
       skillStack: {
         display: 'grid', gap: 12, alignItems: 'stretch',
-        gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 228px), 1fr))', maxWidth: 760,
+        gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 228px), 1fr))',
       },
       card: {
         display: 'flex', flexDirection: 'column', gap: 8, padding: '12px 14px',
