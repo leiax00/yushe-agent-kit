@@ -83,11 +83,34 @@ Plugin Manager 的套件卡片下有四行，其中包根行与套件同名（�
 - 从旧版升级须重启宿主（Config 多了 `skills` 节、route 是新加的）；宿主半未重启时技能页提示"尚未就绪"，预设页照常可用。
 - 验证：jsdom harness（真实 cordis / Host SettingsForms / ConfigForms）在自动保存改版后重写为 287 项全过，含宿主半的配置解析、逐技能覆盖、坏技能目录、清单 route；宿主 `readPluginMeta` 复核四行 zh 标题。落位另用宿主真实的插件页组件跑过一遍（DSH 仓库的 vitest 台架：真实 `SlotRegistry` / 配置账本 / 设置通道 + 本包真实的浏览器半）：插件页上恰好一节配置卡片（两个页签，位于简介与组件列表之间），配置中心行与规则行没有「配置」按钮，技能行与预设行各有一个、点开是只含本组件编辑器的详情页，全程无控制台报错。明暗主题下的实际观感未验证（本机无浏览器控制）。
 
-## 浏览器半迁移到 TypeScript + esbuild（2026-11-27）
+## 浏览器半重写为前端工程（TypeScript + JSX + Tailwind v4，2026-11-27）
 
-- 决策：源码 `src/dsh/client/client.tsx`（组件 props 均有接口类型；React 类型经 `typeof import('react')` 取得，运行时仍是加载器注入的那份），esbuild 编译为同目录 `client.js` 产物入库（`npm run build:client`；`check:client` 类型检查；主 tsconfig 排除 client.tsx 以免 tsc 产物编译它）。产物格式不变（加载器懒工厂、external react/react-dom），宿主侧零变化。
-- 保守项：本轮不换 JSX 语法（h() 在 TSX 里合法，149 处调用点的机械改写留给后续按组件分批做）；不引入 Tailwind（内联样式 + 面板 style 元素已覆盖主题 token / 暗色 / 高对比 / 减动效，重写收益低）。
-- 教训：给 `DEFAULT_SKILL` 补 `name: ''` 满足类型时，`withSkillLine` 的 `{ name, ...change(...) }` 展开顺序让空名盖掉真名，写入无名行被宿主半丢弃——行为测试抓到后把 name 放到展开最后。类型改动也要过行为测试。
+用户要求：不做「手写一个 client.js」，而是像 we-portal 那样做成工程——组件化、合理的代码结构、国际化，并参考甚至复用它的组件（WeTip / WeSelect）。
+
+### 决策
+
+- **结构与 we-portal 同构**：`src/dsh/client/` 下 `app`（入口与外壳）/ `features`（config 自动保存与页面、presets 模型路由、skills 技能开关）/ `shared`（components / hooks / i18n / lib）/ `styles`；目录说明见该处 README。
+- **JSX + Tailwind v4 + strict 类型检查**；`scripts/build-client.mjs` 先用 `@tailwindcss/cli` 编 CSS，再由 esbuild 打成单文件 `client.js`（产物入库，宿主侧零变化）。
+- **国际化**：词典拆成 `shared/i18n/locales/{zh,en}.ts`，zh 是事实来源、`Dictionary` 由它推导、en 逐键对齐（类型强制）；仍经宿主 locale 服务注册与取词（dsh-doc 的要求），组件用 `useT()` 而不是层层传 `t`。
+- **设计令牌沿用 we-portal 的语义名**（ink / line / surface / blue / tip…），值全部映射到宿主 `--dsw-alias-*`：明暗主题跟宿主走，we-portal 的组件代码可近乎原样搬来。宿主不用 Tailwind，所以不加类名前缀。
+- **三条和普通前端工程不同的硬约束**（写进了 README）：React 不可顶层 import（宿主经工厂注入，用运行时绑定的活绑定）；不引 preflight、工具类不进 `@layer`（宿主样式未分层，进了 layer 会被元素级规则压过）；样式只作用于 `.yak-ui`，样式表随配置页挂载、卸载即移除。
+
+### 实现中核实的事实
+
+- `@tailwindcss/cli --minify` 会把 `color-mix(in srgb, var(--x) 7%, transparent)` 连同它的 `@supports` 回退一起弄丢（压成 `var(--x)`，页签轨道会变成实色）——构建脚本不压缩。
+- esbuild 按别名解析到的是样式**源文件**；要内联编译产物需用 `onResolve` 插件把那次 import 改指到编译输出。
+- 旧样式里错误提示用的 `--dsw-alias-label-error` 宿主主题并未定义（一直回退成 `inherit`，从未真正显示为红色）；宿主的错误色是 `--dsw-alias-state-error-primary`。
+- jsdom 29 自带的 CSS 解析器不认 CSS 嵌套 / `@layer` / `@property`，对 Tailwind v4 产物整体拒收；行为测试里这条只记数不算错误（浏览器都认）。产物用到 CSS 嵌套与 `color-mix`，浏览器下限为 Chrome 112 / Safari 16.5 / Firefox 117。
+
+### 迁移中抓到的回归
+
+- `useDraft` 的 memo 只依赖了队列数组的引用，而队列是原地 push 的——乐观值不更新（改了开关界面不变）。改为按保存状态版本号重算。
+- 样式表曾在页面就绪前就挂载（加载 / 不可用态也留一份），改回就绪后才画。
+- 页签圆点的读屏文案丢了全角括号。
+
+### 验证
+
+行为测试 297/297 全过（对编译产物跑；内联样式断言改为类名与编译后样式表的断言），宿主真实插件页组件探针通过，`check:client` strict 零错误。实际画面仍未验证（本机无浏览器控制）。
 
 ## 自动保存、技能卡片与基础配置占位（2026-11-27）
 

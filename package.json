@@ -44,20 +44,23 @@
     "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json && npm run build:client",
     "dev": "tsx src/bin/yak.ts",
     "prepublishOnly": "npm run build",
-    "build:client": "esbuild src/dsh/client/client.tsx --outfile=src/dsh/client/client.js --format=cjs --target=es2022 --charset=utf8 --jsx=transform --jsx-factory=React.createElement --jsx-fragment=React.Fragment --banner:js=\"// 由 client.tsx 编译（npm run build:client），勿直接修改\"",
-    "check:client": "tsc -p tsconfig.client.json"
+    "build:client": "node scripts/build-client.mjs",
+    "check:client": "tsc -p tsconfig.client.json",
+    "dev:client": "node scripts/build-client.mjs --watch"
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "^3.19.0",
     "commander": "^14.0.0"
   },
   "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
     "@types/node": "^24.0.0",
-    "tsx": "^4.20.0",
-    "typescript": "^5.9.0",
-    "esbuild": "^0.28.2",
     "@types/react": "^19.0.0",
-    "@types/react-dom": "^19.0.0"
+    "@types/react-dom": "^19.0.0",
+    "esbuild": "^0.28.2",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
   },
   "engines": {
     "node": ">=18"
