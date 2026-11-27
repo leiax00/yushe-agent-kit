@@ -1523,14 +1523,15 @@ body[data-ds-dark-theme] .yak-switchBox:checked+.yak-switchTrack{background:colo
       // 值现在就取出来（见下）：修改是个纯函数，重试 / 重算时会重新落到最新值上
       const setLine = (skill, field, value) => edit('skills', source,
         (current => ({ items: withSkillLine(current.items, skill.name, (line => ({ ...line, [field]: value }))) })))
-      // 开关（.yak-switch）：点文字也能拨；input 隐掉但焦点落在轨道上
-      const toggle = (skill, text, title, checked, disabled, field, describedBy) => h('label', { className: 'yak-switch', title },
+      // 开关（.yak-switch）：input 隐掉但焦点落在轨道上；hideText 时不带文字
+      // （技能卡的启用开关：位置本身说明它是启用，读屏的 aria-label 照旧）
+      const toggle = (skill, text, title, checked, disabled, field, describedBy, hideText) => h('label', { className: 'yak-switch', title },
         h('input', {
           type: 'checkbox', className: 'yak-switchBox', checked, disabled, 'aria-label': `${skill.name} ${text}`,
           'aria-describedby': describedBy, onChange: e => setLine(skill, field, e.target.checked),
         }),
         h('span', { className: 'yak-switchTrack', 'aria-hidden': true }),
-        text)
+        hideText ? null : text)
       // 一个技能一张卡片：名称 + 启用开关，简介，底部一个调用方式下拉
       // （关掉的技能谈不上从哪里调用：下拉跟着变灰）；加载不了的技能只说明原因。
       // 说明不只靠悬停提示：关掉时、不开放调用时，卡片上一枚小标签，
@@ -1567,7 +1568,7 @@ body[data-ds-dark-theme] .yak-switchBox:checked+.yak-switchTrack{background:colo
         },
           h('div', { style: css.cardHead },
             h('div', { style: css.cardMain }, h('div', { style: css.skillName, title: skill.name }, skill.name)),
-            toggle(skill, t('enabled'), t('skillEnabledHint'), line.enabled && !broken, off || broken, 'enabled', describedBy)),
+            toggle(skill, t('enabled'), t('skillEnabledHint'), line.enabled && !broken, off || broken, 'enabled', describedBy, true)),
           broken ? note : h(React.Fragment, null,
             skill.description
               ? h('p', { style: { ...css.skillDesc, ...css.clamp2 }, className: 'yak-skillDesc', title: skill.description }, skill.description)
