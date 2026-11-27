@@ -131,9 +131,11 @@ window.__ModuleLoader__.load({
         noMatchSkills: '没有匹配的技能，换个关键词试试',
         skillEnabledHint: '关闭后模型看不到这个技能，也不能用 / 调用',
         modelInvocable: '模型可调用',
-        modelInvocableHint: '模型能在技能目录里看到并加载它',
-        userInvocable: '用户可调用（/{name}）',
-        userInvocableHint: '可以在输入框里用 / 加技能名手动调用',
+        invocationLabel: '调用方式',
+        optAll: '全部',
+        optModel: '仅模型',
+        optUser: '仅用户',
+        optNeither: '不开放调用',
         skillBroken: '无法加载：',
         skillOffNote: '已关闭：模型看不到这个技能，也不能用 / 调用。调用方式会保留，重新开启后照旧生效。',
         nobodyMayInvoke: '模型与用户都已关闭：这个技能实际上不会出现。',
@@ -214,9 +216,11 @@ window.__ModuleLoader__.load({
         noMatchSkills: 'No skill matches; try another keyword',
         skillEnabledHint: 'When off, the model no longer sees this skill and / cannot invoke it',
         modelInvocable: 'Model may invoke',
-        modelInvocableHint: 'The skill catalog and the skill tool may offer and load it',
-        userInvocable: 'User may invoke (/{name})',
-        userInvocableHint: 'Type / followed by the skill name to invoke it yourself',
+        invocationLabel: 'Invocation',
+        optAll: 'All',
+        optModel: 'Model only',
+        optUser: 'User only',
+        optNeither: 'Neither',
         skillBroken: 'Cannot be loaded: ',
         skillOffNote: 'Off: the model no longer sees this skill and / cannot invoke it. The invocation switches are kept and apply again once it is back on.',
         nobodyMayInvoke: 'Neither the model nor the user may invoke it: this skill does not show up anywhere.',
@@ -372,10 +376,20 @@ window.__ModuleLoader__.load({
         fontSize: 13, fontWeight: 500, lineHeight: '20px', letterSpacing: '0.01em', overflowWrap: 'anywhere',
         color: 'var(--dsw-alias-label-primary, inherit)',
       },
-      // 技能的两种调用方式：上下两行、一条虚线隔开，压在卡片底部；开关样式见 .yak-switch
+      // 技能的调用方式：一个下拉（全部 / 仅模型 / 仅用户 / 不开放调用），
+      // 一条虚线隔开、压在卡片底部
       invocation: {
-        display: 'grid', gap: 8, marginTop: 'auto', paddingTop: 10,
+        display: 'grid', gap: 6, marginTop: 'auto', paddingTop: 10,
         borderTop: '1px dashed var(--dsw-alias-border-l3, rgba(128,128,128,.25))',
+      },
+      invocationRow: { display: 'flex', alignItems: 'center', gap: 8 },
+      invocationLabel: { flex: 'none', fontSize: 12, lineHeight: '16px', color: 'var(--dsw-alias-label-secondary, inherit)' },
+      invocationSelect: {
+        flex: 1, minWidth: 0, height: 28, boxSizing: 'border-box', padding: '0 6px', cursor: 'pointer',
+        fontFamily: 'inherit', fontSize: 12, color: 'var(--dsw-alias-label-primary, inherit)',
+        background: 'var(--dsw-alias-bg-layer-3, transparent)',
+        border: '0.5px solid var(--dsw-alias-border-l3, rgba(128,128,128,.4))',
+        borderRadius: 'var(--dsw-radius-md, 8px)',
       },
       // 卡片里的简介：至多两行，超出省略（全文在悬停提示里）
       skillDesc: { margin: 0, fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-secondary, inherit)' },
@@ -1517,10 +1531,21 @@ body[data-ds-dark-theme] .yak-switchBox:checked+.yak-switchTrack{background:colo
         }),
         h('span', { className: 'yak-switchTrack', 'aria-hidden': true }),
         text)
-      // 一个技能一张卡片：名称 + 启用开关，简介，两种调用方式（关掉的技能谈不上
-      // 从哪里调用：两个调用开关跟着变灰）；加载不了的技能只说明原因。
-      // 说明不只靠悬停提示：关掉时、两个调用方式都关掉时，卡片上一枚小标签，
-      // 开关经 aria-describedby 指向它后面那句全文（id 只给页面上确实画出来的那一句）
+      // 一个技能一张卡片：名称 + 启用开关，简介，底部一个调用方式下拉
+      // （关掉的技能谈不上从哪里调用：下拉跟着变灰）；加载不了的技能只说明原因。
+      // 说明不只靠悬停提示：关掉时、不开放调用时，卡片上一枚小标签，
+      // 开关与下拉经 aria-describedby 指向那句全文（id 只给页面上确实画出来的那一句）
+      const INVOCATION_MODES = [
+        ['all', line => line.modelInvocable && line.userInvocable],
+        ['model', line => line.modelInvocable && !line.userInvocable],
+        ['user', line => !line.modelInvocable && line.userInvocable],
+        ['neither', line => !line.modelInvocable && !line.userInvocable],
+      ]
+      const setMode = (skill, mode) => edit('skills', source, (current => ({ items: withSkillLine(current.items, skill.name, (line => ({
+        ...line,
+        modelInvocable: mode === 'all' || mode === 'model',
+        userInvocable: mode === 'all' || mode === 'user',
+      }))) })))
       const skillCard = ({ skill, line }) => {
         const broken = skill.error !== undefined
         const nobody = line.enabled && !line.modelInvocable && !line.userInvocable
@@ -1534,22 +1559,28 @@ body[data-ds-dark-theme] .yak-switchBox:checked+.yak-switchTrack{background:colo
                 h('span', { style: css.hidden, id: noteId }, t(!line.enabled ? 'skillOffNote' : 'nobodyMayInvoke')))
             : null
         const describedBy = note === null ? undefined : noteId
-        const locked = off || broken
+        const locked = off || broken || !line.enabled
+        const mode = INVOCATION_MODES.find(([, hit]) => hit(line))[0]
         return h('div', {
           key: skill.name, style: css.card, role: 'group', 'aria-label': skill.name,
           'data-skill': skill.name, ...(!line.enabled ? { 'data-state': 'off' } : {}),
         },
           h('div', { style: css.cardHead },
             h('div', { style: css.cardMain }, h('div', { style: css.skillName, title: skill.name }, skill.name)),
-            toggle(skill, t('enabled'), t('skillEnabledHint'), line.enabled && !broken, locked, 'enabled', describedBy)),
+            toggle(skill, t('enabled'), t('skillEnabledHint'), line.enabled && !broken, off || broken, 'enabled', describedBy)),
           broken ? note : h(React.Fragment, null,
             skill.description
               ? h('p', { style: { ...css.skillDesc, ...css.clamp2 }, className: 'yak-skillDesc', title: skill.description }, skill.description)
               : null,
             h('div', { style: line.enabled ? css.invocation : { ...css.invocation, ...DIM } },
-              toggle(skill, t('modelInvocable'), t('modelInvocableHint'), line.modelInvocable, locked || !line.enabled, 'modelInvocable', describedBy),
-              toggle(skill, t('userInvocable', { name: skill.name }), t('userInvocableHint'), line.userInvocable, locked || !line.enabled, 'userInvocable', describedBy)),
-            note),
+              h('label', { style: css.invocationRow },
+                h('span', { style: css.invocationLabel }, t('invocationLabel')),
+                h('select', {
+                  style: css.invocationSelect, value: mode, disabled: locked,
+                  'aria-label': `${skill.name} ${t('invocationLabel')}`, 'aria-describedby': describedBy,
+                  onChange: e => setMode(skill, e.target.value),
+                }, INVOCATION_MODES.map(([value, ..._]) => h('option', { key: value, value }, t(`opt${value[0].toUpperCase()}${value.slice(1)}`))))),
+            note)),
         )
       }
       return h('div', { style: css.tabBody },
