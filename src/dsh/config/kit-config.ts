@@ -43,6 +43,25 @@ export interface PresetsConfigSection {
   readonly routes: readonly PresetRouteLine[]
 }
 
+/** One kit skill's settings. A line exists only for a skill that differs from
+ * the defaults (all three on); lines naming a skill the package no longer
+ * ships are ignored and dropped by the next save of the skills page. */
+export interface SkillLine {
+  /** Skill name as the frontmatter declares it (what `/name` invokes). */
+  readonly name: string
+  /** Off: the skill leaves the registry — neither the model nor `/name` sees it. */
+  readonly enabled: boolean
+  /** Whether model-facing catalogs and the skill tool may offer and load it. */
+  readonly modelInvocable: boolean
+  /** Whether the user may invoke it as `/name`. */
+  readonly userInvocable: boolean
+}
+
+/** The skills section of the kit-wide configuration. */
+export interface SkillsConfigSection {
+  readonly items: readonly SkillLine[]
+}
+
 /**
  * The whole-kit configuration snapshot the service carries. Sections are
  * per component; adding a configurable component means adding a section here
@@ -50,6 +69,7 @@ export interface PresetsConfigSection {
  */
 export interface KitConfigSnapshot {
   readonly presets: PresetsConfigSection
+  readonly skills: SkillsConfigSection
 }
 
 /** A route resolved for registration: `INHERIT`, or a concrete pair. */
@@ -71,6 +91,32 @@ export const DEFAULT_KIT_CONFIG: KitConfigSnapshot = {
       { tool: 'subagent_docs', preset: 'yx-docs', ...FOLLOW_SESSION, enabled: true },
     ],
   },
+  // No line: every shipped skill is on and invocable from both surfaces.
+  skills: { items: [] },
+}
+
+/**
+ * The settings a skill runs with: its own line when the configuration has
+ * one, the defaults otherwise. A line with a field absent (hand-written
+ * configuration) also takes the default for that field.
+ */
+export function skillLineOf(section: SkillsConfigSection | undefined, name: string): SkillLine {
+  const line = section?.items?.find(item => item?.name === name)
+  return {
+    name,
+    enabled: line?.enabled !== false,
+    modelInvocable: line?.modelInvocable !== false,
+    userInvocable: line?.userInvocable !== false,
+  }
+}
+
+/** The section's lines keyed by skill name; a later duplicate wins. */
+export function skillLinesOf(section: SkillsConfigSection | undefined): ReadonlyMap<string, SkillLine> {
+  const lines = new Map<string, SkillLine>()
+  for (const item of section?.items ?? []) {
+    if (typeof item?.name === 'string' && item.name !== '') lines.set(item.name, skillLineOf({ items: [item] }, item.name))
+  }
+  return lines
 }
 
 /** The service surface component rows consume. */

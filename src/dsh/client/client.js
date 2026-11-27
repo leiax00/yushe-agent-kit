@@ -1,26 +1,36 @@
 /**
- * yushe-agent-kit 浏览器半：统一配置的三个入口（数据同源，均为配置中心行
- * `yushe-agent-kit` 的 volatile Config）。
+ * yushe-agent-kit 浏览器半：按组件拆分的配置页。数据同源——都是配置中心行
+ * `yushe-agent-kit` 的 volatile Config（`presets` / `skills` 两节）。
  *
- * - `settings.section`（id = 行 id）：设置面板里的 kit 顶级导航节，读写走
- *   官方 configForms 服务（volatile 设置通道，pet 同款）。
- * - `plugins.row.config`（key = 包名#行 id）：配置中心行与预设行"配置"按钮
- *   打开的行配置页（同一份配置），同样订阅 configForms 活表单。
- * - `plugins.bundle.config`（key = 包名）：插件详情页卡片，读写走宿主半自
- *   建的 `/yushe-agent-kit/config` route（POST 经 configEditor 官方写通道，
- *   modsearch 同款）；仅 route 探测成功后挂载。
+ * 页面 = 两个编辑器 + 一个外壳：
+ * - `SkillsEditor`「技能配置」：套件自带的技能一张卡片一个，可逐个开关，
+ *   并选择从哪里调用（模型可调用 / 用户可调用）；
+ * - `PresetsEditor`「Agent 预设配置」：通用默认路由，加每个领域 Agent 一张
+ *   卡片（名称与简介取自已注册的预设名册 `remote.agentPresets.list`）；
+ * - `ConfigPage` 外壳：标题、说明、页签栏（多于一个编辑器时才画）；每个
+ *   编辑器自带保存栏。
  *
- * 三条通道写入同一份 volatile 配置：保存即热更新（无行重启），配置中心行
- * 监听 settings / loader 事件广播 kitConfig 快照，预设行据此重新注册。
+ * 入口都是 `plugins.row.config` 座位（key = 包名#行 id），读写官方 configForms
+ * 活表单（volatile 设置通道）：
+ * - 配置中心行与设置面板的「语枢套件」节：两个页签都有；
+ * - 技能行 / 预设行的「配置」按钮：只有各自那一页，不画页签栏（页面自己已经
+ *   画了标题与描述，面板里不再重复）。
+ * 保存即热更新：配置中心行广播新快照，预设行按新路由重新注册，技能行让技能
+ * 注册表重新发现目录。
  *
- * 模型用带搜索的下拉选择：第一项「跟随会话模型」，其余按提供方分组，
- * 浮层里的搜索框输入即时过滤；目录与对话里的模型选择器、官方子智能体
- * 设置卡片同源
- * （`remote.session.modelCatalog`）。Agent 卡片的名称与简介取自已注册的
- * 预设名册（`remote.agentPresets.list`），与预设定义同源。这两个 remote
- * 命名空间与本插件并列装配，所以经 scoped inject 在使用时才取；目录取不到
- * 时退回手填提供方 / 模型，名册取不到时卡片只显示标识。Agent 卡片一行
- * 两张，可按名称 / 标识 / 简介筛选。
+ * 草稿、筛选词与保存状态归页面外壳（只挂载当前页签的编辑器）：切页签不丢，
+ * 重新挂载则清零；未保存的修改按节在各入口间共享。编辑期间这一页的配置在
+ * 别处被改过、或保存被拒后宿主重读时，草稿不作废——保存栏明示冲突，由用户
+ * 选择放弃还是按自己的修改保存。
+ *
+ * 技能清单（名称、简介、哪个加载不了）没有对应的宿主 remote，走宿主半自建的
+ * 只读 route `/yushe-agent-kit/catalog`；设置本身不经它写。模型下拉与对话里
+ * 的模型选择器同源（`remote.session.modelCatalog()`）。这些数据源与本插件
+ * 并列装配，经 scoped inject 在使用时才取；取不到时分别退回「读不到清单」
+ * （可重试，此时不能保存）与手填提供方 / 模型。
+ *
+ * 文案经宿主 locale 服务注册（`ctx.locale.register`），按界面语言取词；
+ * 界面语言切换时，已挂载的面板随 locale 版本重绘，导航标签重新取词。
  *
  * 格式说明：浏览器产物是 DSH 客户端模块加载器的专用格式
  * （`window.__ModuleLoader__.load`），React 等外部依赖由加载器注入，
@@ -31,55 +41,44 @@ window.__ModuleLoader__.load({
   id: '@leiax00/yushe-agent-kit',
   factory(require) {
     const React = require('react')
-    const { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } = React
+    const { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } = React
+    const { createPortal } = require('react-dom')
 
-    /** 本 bundle 的 npm 包名：详情页卡片座位按它分发。 */
+    /** 本 bundle 的 npm 包名：行配置座位 key 的前缀。 */
     const BUNDLE_NAME = '@leiax00/yushe-agent-kit'
     /** 配置中心行（包根行）的行 id，也是 settings 的 namespace。 */
     const CONFIG_ROW_ID = 'yushe-agent-kit'
-    /** 行级配置座位 key：`<包名>#<行 id>`。配置中心行与预设行的"配置"按钮
-     *  打开同一份统一配置（模型路由本来就是给预设用的）。 */
-    const ROW_KEY = `${BUNDLE_NAME}#${CONFIG_ROW_ID}`
-    const PRESETS_ROW_KEY = `${BUNDLE_NAME}#yushe-agent-kit-presets`
-    const ROW_KEYS = [ROW_KEY, PRESETS_ROW_KEY]
-    /** 宿主半自建 route：GET 读当前配置，POST 经 configEditor 写回。 */
-    const ROUTE = '/yushe-agent-kit/config'
+    /** 有配置页的三个行：各自的「配置」按钮打开哪些编辑器（顺序即页签
+     *  顺序），`summary` 是该行缺描述时的一句简介。规则行没有设置项，不在此列。 */
+    const ROWS = [
+      { id: CONFIG_ROW_ID, panels: ['skills', 'presets'], summary: 'summaryKit' },
+      { id: 'yushe-agent-kit-skills', panels: ['skills'], summary: 'summarySkills' },
+      { id: 'yushe-agent-kit-presets', panels: ['presets'], summary: 'summaryPresets' },
+    ]
+    /** 宿主半自建的只读 route：套件自带的技能清单。 */
+    const CATALOG_ROUTE = '/yushe-agent-kit/catalog'
     /** locale 词典 namespace。 */
     const NS = 'yushe-agent-kit'
     /** 「跟随会话模型」在配置里的写法（提供方与模型都为空是同一含义）。 */
     const INHERIT = 'inherit'
 
+    /** 文案：扁平键值（`{name}` 占位由 locale 服务替换），经宿主 locale 服务注册。 */
     const DICTS = {
       zh: {
         settingsNav: '语枢套件',
         sectionTitle: '语枢套件',
-        sectionDesc: '整个套件的统一配置：通用 subagent 的默认模型，以及后端 / 前端 / 文档三条领域专线各自使用的模型。修改后点「保存」，保存后即时生效。',
-        tabGeneral: '通用设置',
+        sectionDesc: '技能与 Agent 预设的配置。修改后点「保存」，保存后即时生效。',
+        summaryKit: '技能与 Agent 预设的配置',
+        summarySkills: '套件自带技能的开关与调用方式',
+        summaryPresets: '通用 subagent 与各领域 Agent 的模型路由',
+        tabSkills: '技能配置',
         tabPresets: 'Agent 预设配置',
+
+        // ---- Agent 预设
         noRoutes: '暂无领域专线',
-        summary: '模型路由：通用 subagent 的默认模型，以及后端 / 前端 / 文档三条领域专线各自使用的模型',
-        routeTitle: '语枢套件 · 统一配置',
-        routeDesc: '各领域子智能体的模型路由。修改后点「保存」，保存后即时生效。',
-        rowTitle: '语枢套件 · 统一配置',
-        rowDesc: '各领域子智能体的模型路由。修改后点「保存」，保存后即时生效。',
-        rules: '所选模型不在宿主模型目录中时（例如后来被移除），该路由自动退回「跟随会话模型」。',
-        catalogLoading: '正在读取模型目录…',
-        catalogEmpty: '模型目录为空：可在「模型」设置里添加或获取可用模型',
-        catalogFailed: '模型目录读取失败，可直接填写提供方与模型：',
-        retry: '重试',
-        notListedSuffix: '（不在当前模型目录中）',
-        searchModels: '搜索模型',
-        clearSearch: '清除搜索',
-        pickModel: '选择模型',
-        noMatch: '没有匹配的模型',
-        filterAgents: '筛选 Agent 预设',
-        clearFilter: '清除筛选',
-        agentCount: '匹配 {m} / {n} 个 Agent',
-        noMatchAgents: '没有匹配的 Agent 预设，换个关键词试试',
-        incompleteHidden: '（有未填全的 Agent 被筛选隐藏了）',
-        presetBroken: '预设注册异常：',
         fallback: '通用默认路由',
         fallbackHint: '通用 subagent 未另行指定模型时使用',
+        agents: '领域 Agent',
         inherit: '跟随会话模型',
         inheritHint: '不指定模型，跟随发起派发的会话所用的模型',
         provider: '提供方',
@@ -89,47 +88,76 @@ window.__ModuleLoader__.load({
         emptyRoute: '未填写时仍跟随会话模型',
         incomplete: '指定模型时，提供方与模型需同时填写',
         chainKept: '含候选链（{n} 个候选，按序探测）：此时提供方 / 模型不生效，本面板不编辑候选链',
-        domains: { 'yx-backend': '后端工程', 'yx-frontend': '前端工程', 'yx-docs': '文档与交付' },
+        rules: '所选模型不在宿主模型目录中时（例如后来被移除），该路由自动退回「跟随会话模型」。',
+        presetBroken: '预设注册异常：',
+        filterAgents: '筛选 Agent 预设',
+        clearFilter: '清除筛选',
+        agentCount: '匹配 {m} / {n} 个 Agent',
+        noMatchAgents: '没有匹配的 Agent 预设，换个关键词试试',
+        incompleteHidden: '（有未填全的 Agent 被筛选隐藏了）',
+        'domain.yx-backend': '后端工程',
+        'domain.yx-frontend': '前端工程',
+        'domain.yx-docs': '文档与交付',
+        savedPresets: '已保存，预设已按新路由重新注册',
+
+        // ---- 模型下拉
+        catalogLoading: '正在读取模型目录…',
+        catalogEmpty: '模型目录为空：可在「模型」设置里添加或获取可用模型',
+        catalogFailed: '模型目录读取失败，可直接填写提供方与模型：',
+        retry: '重试',
+        notListedSuffix: '（不在当前模型目录中）',
+        searchModels: '搜索模型',
+        clearSearch: '清除搜索',
+        pickModel: '选择模型',
+        noMatch: '没有匹配的模型',
+
+        // ---- 技能
+        skillsLoading: '正在读取技能清单…',
+        skillsFailed: '技能清单读取失败：',
+        skillsEmpty: '套件里没有技能',
+        skillsStale: '技能配置尚未就绪：宿主半还是旧结构，重启宿主后可用',
+        filterSkills: '筛选技能',
+        skillCount: '匹配 {m} / {n} 个技能',
+        noMatchSkills: '没有匹配的技能，换个关键词试试',
+        skillEnabledHint: '关闭后模型看不到这个技能，也不能用 / 调用',
+        modelInvocable: '模型可调用',
+        modelInvocableHint: '模型能在技能目录里看到并加载它',
+        userInvocable: '用户可调用（/{name}）',
+        userInvocableHint: '可以在输入框里用 / 加技能名手动调用',
+        skillBroken: '无法加载：',
+        skillOffNote: '已关闭：模型看不到这个技能，也不能用 / 调用。调用方式会保留，重新开启后照旧生效。',
+        nobodyMayInvoke: '模型与用户都已关闭：这个技能实际上不会出现。',
+        skillsRules: '只关掉「模型可调用」的技能，仍可在输入框里用 / 加技能名手动调用；项目或用户目录里的同名技能不受这里的开关影响。',
+        savedSkills: '已保存，技能清单已更新',
+
+        // ---- 通用
         save: '保存',
         saving: '保存中…',
-        saved: '已保存，预设已按新路由重新注册',
         saveRejected: '保存被拒绝：配置可能已在别处修改或值不合法，请核对后重试',
         saveFailed: '保存失败：',
         dirtyHint: '有未保存的修改',
+        conflict: '配置已在别处修改过了：下面显示的是你当时的修改。可以放弃它，或按你的修改保存（会覆盖别处对这一页的修改）。',
+        discardMine: '放弃我的修改',
+        keepMine: '按我的修改保存',
         loading: '正在读取配置…',
         readonly: '当前配置只读（宿主未开放写入）',
-        unavailable: '套件配置暂不可用：请在「插件」中确认 Yushe agent kit 已启用',
+        unavailable: '套件配置暂不可用：请在「插件」里确认「语枢套件」已启用',
       },
       en: {
         settingsNav: 'Yushe kit',
         sectionTitle: 'Yushe kit',
-        sectionDesc: 'Whole-kit configuration: the default model of the generic subagent and the model each domain line uses (backend / frontend / docs). Edit, then save; saves go live immediately.',
-        tabGeneral: 'General',
+        sectionDesc: 'Skills and agent presets. Edit, then save; saves go live immediately.',
+        summaryKit: 'Skills and agent presets',
+        summarySkills: 'Which shipped skills are on, and who may invoke them',
+        summaryPresets: 'Model routes of the generic subagent and each domain agent',
+        tabSkills: 'Skills',
         tabPresets: 'Agent presets',
+
+        // ---- Agent presets
         noRoutes: 'No domain lines',
-        summary: 'Model routes: the generic subagent default and the model each domain line uses (backend / frontend / docs)',
-        routeTitle: 'Yushe kit · configuration',
-        routeDesc: 'Model routes of the domain subagents. Save to apply; saves go live immediately.',
-        rowTitle: 'Yushe kit · configuration',
-        rowDesc: 'Model routes of the domain subagents. Save to apply; saves go live immediately.',
-        rules: 'A model missing from the Host catalog (removed later, for example) makes the route fall back to following the session model.',
-        catalogLoading: 'Loading the model catalog…',
-        catalogEmpty: 'The model catalog is empty: add or discover models under Models',
-        catalogFailed: 'The model catalog could not be read; type the provider and model instead: ',
-        retry: 'Retry',
-        notListedSuffix: ' (not in the current model catalog)',
-        searchModels: 'Search models',
-        clearSearch: 'Clear search',
-        pickModel: 'Choose a model',
-        noMatch: 'No matching model',
-        filterAgents: 'Filter agent presets',
-        clearFilter: 'Clear filter',
-        agentCount: '{m} of {n} agents',
-        noMatchAgents: 'No agent preset matches; try another keyword',
-        incompleteHidden: ' (a filtered-out agent is incomplete)',
-        presetBroken: 'Preset failed to activate: ',
         fallback: 'Generic default',
         fallbackHint: 'Used by the generic subagent unless it picks a model itself',
+        agents: 'Domain agents',
         inherit: 'Follow session model',
         inheritHint: 'Name no model; follow the model of the session that spawns',
         provider: 'Provider',
@@ -139,28 +167,73 @@ window.__ModuleLoader__.load({
         emptyRoute: 'Falls back to the session model while left blank',
         incomplete: 'A named route needs both the provider and the model',
         chainKept: 'Has a candidate chain ({n} candidates, probed in order): provider / model stay unused, and this panel does not edit the chain',
-        domains: { 'yx-backend': 'Backend', 'yx-frontend': 'Frontend', 'yx-docs': 'Docs' },
+        rules: 'A model missing from the Host catalog (removed later, for example) makes the route fall back to following the session model.',
+        presetBroken: 'Preset failed to activate: ',
+        filterAgents: 'Filter agent presets',
+        clearFilter: 'Clear filter',
+        agentCount: '{m} of {n} agents',
+        noMatchAgents: 'No agent preset matches; try another keyword',
+        incompleteHidden: ' (a filtered-out agent is incomplete)',
+        'domain.yx-backend': 'Backend',
+        'domain.yx-frontend': 'Frontend',
+        'domain.yx-docs': 'Docs',
+        savedPresets: 'Saved; presets re-registered with the new routes',
+
+        // ---- Model picker
+        catalogLoading: 'Loading the model catalog…',
+        catalogEmpty: 'The model catalog is empty: add or discover models under Models',
+        catalogFailed: 'The model catalog could not be read; type the provider and model instead: ',
+        retry: 'Retry',
+        notListedSuffix: ' (not in the current model catalog)',
+        searchModels: 'Search models',
+        clearSearch: 'Clear search',
+        pickModel: 'Choose a model',
+        noMatch: 'No matching model',
+
+        // ---- Skills
+        skillsLoading: 'Loading the skill list…',
+        skillsFailed: 'The skill list could not be read: ',
+        skillsEmpty: 'The kit ships no skills',
+        skillsStale: 'Skill settings are not ready yet: the host half still has the old layout; restart the host',
+        filterSkills: 'Filter skills',
+        skillCount: '{m} of {n} skills',
+        noMatchSkills: 'No skill matches; try another keyword',
+        skillEnabledHint: 'When off, the model no longer sees this skill and / cannot invoke it',
+        modelInvocable: 'Model may invoke',
+        modelInvocableHint: 'The skill catalog and the skill tool may offer and load it',
+        userInvocable: 'User may invoke (/{name})',
+        userInvocableHint: 'Type / followed by the skill name to invoke it yourself',
+        skillBroken: 'Cannot be loaded: ',
+        skillOffNote: 'Off: the model no longer sees this skill and / cannot invoke it. The invocation switches are kept and apply again once it is back on.',
+        nobodyMayInvoke: 'Neither the model nor the user may invoke it: this skill does not show up anywhere.',
+        skillsRules: 'A skill that only turns off "Model may invoke" stays available as / plus its name. Same-name skills in project or user directories ignore the switches here.',
+        savedSkills: 'Saved; the skill list is updated',
+
+        // ---- Shared
         save: 'Save',
         saving: 'Saving…',
-        saved: 'Saved; presets re-registered with the new routes',
         saveRejected: 'Save refused: the config may have changed elsewhere or is invalid; check it and retry',
         saveFailed: 'Save failed: ',
         dirtyHint: 'Unsaved changes',
+        conflict: 'The configuration changed elsewhere. What you see is your own edit: discard it, or save it over the change to this page.',
+        discardMine: 'Discard my edits',
+        keepMine: 'Save my edits',
         loading: 'Loading configuration…',
         readonly: 'Configuration is read-only (host refused writes)',
-        unavailable: 'Kit configuration is unavailable: check that Yushe agent kit is enabled under Plugins',
+        unavailable: 'Kit configuration is unavailable: check that Yushe kit is enabled under Plugins',
       },
     }
 
     /** 样式只用主题 token（带回退值）与原生元素；尺寸、圆角、配色对照宿主
-     * 设置表单的输入框与保存按钮，随宿主明暗主题走。 */
+     *  设置表单的输入框与保存按钮，随宿主明暗主题走。 */
     const MENU_FILL = 'var(--dsw-menu-surface-fill, var(--dsw-alias-bg-layer-3, #fff))'
     /** 同一材质色叠三层（连同底色共四层）：0.64 ~ 0.7 的单层不透明度叠出 0.99。 */
     const MENU_FILL_3 = `linear-gradient(${MENU_FILL}, ${MENU_FILL}), linear-gradient(${MENU_FILL}, ${MENU_FILL}), linear-gradient(${MENU_FILL}, ${MENU_FILL})`
+    /** 半透明：只读 / 不可用的控件与说明。 */
+    const DIM = { opacity: 0.55 }
     const css = {
       panel: { display: 'grid', gap: 12, padding: '4px 0', maxWidth: 720 },
       title: { margin: 0, fontSize: 18, fontWeight: 600, color: 'var(--dsw-alias-label-primary, inherit)' },
-      cardTitle: { margin: 0, fontSize: 14, fontWeight: 600, color: 'var(--dsw-alias-label-primary, inherit)' },
       desc: { margin: 0, fontSize: 13, lineHeight: 1.6, color: 'var(--dsw-alias-label-tertiary, inherit)' },
       block: { display: 'grid', gap: 8, padding: '12px 0' },
       tabBody: { display: 'grid', gap: 12 },
@@ -261,7 +334,7 @@ window.__ModuleLoader__.load({
       check: { display: 'grid', placeItems: 'center', flex: '0 0 12px' },
       optionActive: { background: 'var(--dsw-alias-interactive-bg-hover, rgba(128,128,128,.15))' },
       note: { padding: '8px 10px', fontSize: 12, lineHeight: 1.5, color: 'var(--dsw-alias-label-tertiary, inherit)' },
-      // Agent 卡片：能放得下就一行两张（设置面板的内容列约 564px），窄容器自动退回一张
+      // 卡片：能放得下就一行两张（设置面板的内容列约 564px），窄容器自动退回一张
       stack: { display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fill, minmax(252px, 1fr))' },
       card: {
         display: 'flex', flexDirection: 'column', gap: 8, padding: 12,
@@ -270,7 +343,16 @@ window.__ModuleLoader__.load({
         background: 'var(--dsw-alias-bg-layer-2, transparent)',
       },
       cardHead: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
+      cardMain: { minWidth: 0, flex: '1 1 0' },
       cardTitle: { fontSize: 14, fontWeight: 600, lineHeight: 1.5, color: 'var(--dsw-alias-label-primary, inherit)' },
+      // 技能名：等宽字体（它就是 / 命令与 frontmatter 里的标识），长了允许折行
+      skillName: {
+        fontSize: 14, fontWeight: 600, lineHeight: 1.5, overflowWrap: 'anywhere',
+        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+        color: 'var(--dsw-alias-label-primary, inherit)',
+      },
+      // 技能的两种调用方式：一行里并排，窄卡片自动换行
+      invocation: { display: 'flex', alignItems: 'center', gap: '2px 16px', flexWrap: 'wrap' },
       saveBtn: {
         appearance: 'none', fontFamily: 'inherit', fontSize: 13, lineHeight: 1.5, padding: '5px 14px',
         borderRadius: 'var(--dsw-radius-md, 8px)', cursor: 'pointer', border: '1px solid transparent',
@@ -353,9 +435,10 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
       if (!group.hasAttribute(PILL_ATTR)) group.setAttribute(PILL_ATTR, '')
     }
 
-    /** 行配置快照 {presets:{fallback,routes}} 里取出编辑面板操作的节。 */
-    const sectionOf = value => {
-      const section = value?.presets
+    // ── Agent 预设节：路由表的纯函数 ──────────────────────────────────
+    /** 表单快照里取出某一节；不是对象（缺席）时返回 undefined。 */
+    const sectionOf = (value, key) => {
+      const section = value?.[key]
       return section !== null && typeof section === 'object' ? section : undefined
     }
     /** 候选链非空时原样透传（本面板不编辑它，但不能在保存时丢掉）。 */
@@ -380,7 +463,7 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
       model: route?.model ?? '',
       enabled: route?.enabled !== false,
     })
-    const cloneAll = section => ({
+    const clonePresets = section => ({
       fallback: withChain(section?.fallback, {
         provider: section?.fallback?.provider ?? '',
         model: section?.fallback?.model ?? '',
@@ -396,35 +479,175 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
         return route.tool === other.tool && route.preset === other.preset
           && sameRoute(route, other) && route.enabled === other.enabled && sameChain(route, other)
       })
-    const allEqual = (a, b) =>
-      sameRoute(a.fallback, b.fallback) && sameChain(a.fallback, b.fallback) && routesEqual(a.routes, b.routes)
+    const presetsEqual = (a, b) => (a === null || b === null ? a === b
+      : sameRoute(a.fallback, b.fallback) && sameChain(a.fallback, b.fallback) && routesEqual(a.routes, b.routes))
+
+    // ── 技能节：纯函数 ─────────────────────────────────────────────────
+    /** 与配置缺省同一个含义：三项全开。 */
+    const DEFAULT_SKILL = { enabled: true, modelInvocable: true, userInvocable: true }
+    const isDefaultSkill = line => line.enabled !== false && line.modelInvocable !== false && line.userInvocable !== false
+    /** 草稿与比较都只看与默认值不同的行：显式写成默认值的行等于没写，
+     *  所以保存时不会把"全是默认值"的行写进配置。 */
+    const cloneSkills = section => ({
+      items: (Array.isArray(section?.items) ? section.items : [])
+        .filter(item => typeof item?.name === 'string' && item.name !== '')
+        .map(item => ({
+          name: item.name,
+          enabled: item.enabled !== false,
+          modelInvocable: item.modelInvocable !== false,
+          userInvocable: item.userInvocable !== false,
+        }))
+        .filter(line => !isDefaultSkill(line)),
+    })
+    const skillMap = items => new Map(items.map(line => [line.name, line]))
+    const skillsEqual = (a, b) => {
+      if (a === null || b === null) return a === b
+      const left = skillMap(a.items)
+      const right = skillMap(b.items)
+      return left.size === right.size && [...left].every(([name, line]) => {
+        const other = right.get(name)
+        return other !== undefined && other.enabled === line.enabled
+          && other.modelInvocable === line.modelInvocable && other.userInvocable === line.userInvocable
+      })
+    }
+    /** 改一个技能的设置：改回默认值就从草稿里去掉这一行。 */
+    const withSkillLine = (items, name, change) => {
+      const next = { name, ...change(items.find(line => line.name === name) ?? DEFAULT_SKILL) }
+      const rest = items.filter(line => line.name !== name)
+      return isDefaultSkill(next) ? rest : [...rest, next]
+    }
+    const cloneOf = key => (key === 'presets' ? clonePresets : cloneSkills)
+    const equalOf = key => (key === 'presets' ? presetsEqual : skillsEqual)
 
     const h = React.createElement
     const statusLine = (text, style, role) => h('p', { style: style ?? css.status, role }, text)
 
     /**
-     * 各入口的未保存草稿：切换设置导航或关闭面板会卸载组件，草稿留在内存
-     * 里，回来时服务端值没变就接着编辑；服务端值变了则作废。
+     * 未保存的草稿：一节一份（预设、技能各一），各入口共用——设置面板里改了
+     * 预设、切到预设行的配置页，看到的是同一份草稿。切换设置导航或关闭面板
+     * 会卸载组件，草稿留在内存里，回来时服务端值没变就接着编辑；服务端值变了
+     * 则作废。页签上的"有未保存修改"圆点也从这里读（没挂载的页签的草稿同样
+     * 算数），所以带版本号，写入即通知。
      */
     const drafts = new Map()
-    /** 最后看的页签与页签 id 序号：切换设置导航或关闭面板后再回来，停在原页。 */
-    let lastTab = 'general'
-    let tabSeq = 0
-    const restore = (key, base) => {
+    let draftVersion = 0
+    const draftListeners = new Set()
+    const notifyDrafts = () => {
+      draftVersion += 1
+      for (const listener of [...draftListeners]) listener()
+    }
+    const subscribeDrafts = listener => {
+      draftListeners.add(listener)
+      return () => { draftListeners.delete(listener) }
+    }
+    const useDraftVersion = () => useSyncExternalStore(subscribeDrafts, () => draftVersion, () => draftVersion)
+    /** 某一节是否有未保存的修改（页签圆点用）：草稿与服务端当前值不同即算，不问草稿基于的是哪一版。 */
+    const isDirty = (key, base) => {
       const kept = drafts.get(key)
-      return kept !== undefined && allEqual(kept.base, base) ? kept : { base, draft: base }
+      return base !== null && kept !== undefined && !equalOf(key)(base, kept.draft)
     }
-    const remember = (key, state) => {
-      if (allEqual(state.base, state.draft)) drafts.delete(key)
-      else drafts.set(key, state)
-    }
-
-    /** 选择框里「跟随会话模型」这一项的值。目录项的值是不透明序号：选中后
-     * 只按序号查回 provider / model，绝不从值里解析（model id 里可能有任何字符）。 */
-    const INHERIT_KEY = 'inherit'
+    const IDLE_STATUS = { kind: 'idle' }
 
     /**
-     * 一个"读一次、可刷新"的宿主数据源（模型目录、预设名册共用）：按宿主
+     * 一个配置节的草稿与保存状态。
+     * @param key 节名（presets / skills），也是草稿的键。
+     * @param base 服务端当前值（plain）；null 表示尚未拿到。
+     * @param save(payload) 保存实现；抛错或返回 false 判为失败。
+     * @param payloadOf(draft) 草稿 → 保存时写入的值。
+     * @param status / setStatus 这一节的保存状态，由页面外壳保存（切页签后反馈还在）。
+     *
+     * 服务端值在编辑期间变了（别处保存过，或本页的保存被拒后宿主重读），草稿
+     * 不作废：照常显示用户当时的修改，只是标成 `stale`——保存栏说明发生了冲突，
+     * 由用户选择放弃还是按自己的修改保存。服务端值追上草稿（别处保存了同样的
+     * 内容）时草稿才功成身退。
+     */
+    function useDraft(key, base, save, payloadOf, status, setStatus) {
+      useDraftVersion()
+      const kept = base === null ? undefined : drafts.get(key)
+      const view = base === null ? null : (kept ?? { base, draft: base })
+      const stale = kept !== undefined && !equalOf(key)(kept.base, base)
+      const dirty = view !== null && !equalOf(key)(base, view.draft)
+
+      // 服务端值追上了草稿：没有可保存的了，记录撤掉
+      useEffect(() => {
+        const record = drafts.get(key)
+        if (record === undefined || base === null || !equalOf(key)(base, record.draft)) return
+        drafts.delete(key)
+        notifyDrafts()
+      }, [key, base])
+
+      const patch = useCallback(change => {
+        setStatus(IDLE_STATUS)
+        const current = (base !== null && drafts.get(key)) || { base, draft: base }
+        const next = { base: current.base, draft: change(current.draft) }
+        if (equalOf(key)(next.base, next.draft)) drafts.delete(key)
+        else drafts.set(key, next)
+        notifyDrafts()
+      }, [key, base, setStatus])
+
+      // 保存进行中锁定编辑（此时的新输入会被保存后的回写覆盖）；只读另算
+      const saving = status.kind === 'saving'
+      const commit = useCallback(async () => {
+        if (view === null || !dirty || saving) return
+        setStatus({ kind: 'saving' })
+        try {
+          const ok = await save(payloadOf(view.draft))
+          if (ok) {
+            drafts.delete(key)
+            notifyDrafts()
+          }
+          setStatus(ok ? { kind: 'saved' } : { kind: 'rejected' })
+        } catch (error) {
+          setStatus({ kind: 'error', message: error instanceof Error ? error.message : String(error) })
+        }
+      }, [save, payloadOf, dirty, view, saving, setStatus])
+      /** 放弃我的修改：回到服务端当前值。 */
+      const discard = useCallback(() => {
+        setStatus(IDLE_STATUS)
+        drafts.delete(key)
+        notifyDrafts()
+      }, [key, setStatus])
+
+      return { view, patch, dirty, saving, commit, stale, discard }
+    }
+
+    /**
+     * 保存栏。状态行的顺序：保存中不重复按钮文字 → 冲突（服务端值在编辑期间变了，
+     * 此时另给「放弃 / 按我的修改保存」两个选择，主保存按钮让位）→ 被拒绝 / 失败
+     * （下一次编辑即清掉）→ 拦截原因（未填全等）→ 有未保存的修改 → 已保存（服务端
+     * 若没回到草稿的值，脏状态优先）。
+     */
+    function SaveBar({ t, commit, discard, dirty, stale, blocked, blockedLine, writable, status, savedText }) {
+      const conflict = stale && dirty
+      const line = status.kind === 'saving' ? ''
+        : conflict ? t('conflict')
+          : status.kind === 'rejected' ? t('saveRejected')
+            : status.kind === 'error' ? t('saveFailed') + status.message
+              : blocked ? blockedLine
+                : dirty ? t('dirtyHint')
+                  : status.kind === 'saved' ? savedText : ''
+      const alert = status.kind === 'rejected' || status.kind === 'error' || blocked || conflict
+      const disabled = !dirty || blocked || stale || writable === false || status.kind === 'saving'
+      return h('div', { style: css.actions },
+        h('button', {
+          type: 'button',
+          style: disabled ? { ...css.saveBtn, ...DIM, cursor: 'default' } : css.saveBtn,
+          disabled,
+          onClick: commit,
+        }, status.kind === 'saving' ? t('saving') : t('save')),
+        writable === false ? statusLine(t('readonly'), css.status, 'status') : null,
+        conflict ? h('span', { style: css.row },
+          h('button', { type: 'button', style: css.linkBtn, onClick: discard }, t('discardMine')),
+          h('button', {
+            type: 'button', style: { ...css.linkBtn, fontWeight: 600 },
+            disabled: blocked || writable === false || status.kind === 'saving', onClick: commit,
+          }, t('keepMine'))) : null,
+        line === '' ? null : statusLine(line, alert ? css.error : css.status, alert ? 'alert' : 'status'),
+      )
+    }
+
+    /**
+     * 一个"读一次、可刷新"的宿主数据源（模型目录、预设名册、技能清单共用）：按宿主
      * 代际读取，源数据变化时刷新（有人在看才重读，否则等下次挂载）。来源
      * 不在场时保持 idle，由使用方决定退化形态。
      *
@@ -498,6 +721,8 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
     const catalog = remoteStore({ groups: [], failures: [] })
     /** 预设名册：每个已注册预设的名称、简介与注册诊断（`remote.agentPresets.list()`）。 */
     const roster = remoteStore({ rows: [] })
+    /** 技能清单：套件自带的技能（宿主半自建的只读 route）。 */
+    const skillCatalog = remoteStore({ skills: [] })
     const useStore = store => useSyncExternalStore(
       listener => store.subscribe(listener),
       () => store.getSnapshot(),
@@ -505,23 +730,22 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
     )
 
     /**
-     * 一次保存的两条路径操作：兜底路由与专线表整节写入。官方设置通道按路径
-     * 校验 volatile 声明，两条路径都落在 volatile 字段内。
+     * 表单快照 → 各节的服务端当前值。loading 只表示通道尚未应答；其余拿不到
+     * 值的情形（行未激活、schema 不接受、通道缺席）都按"不可用"呈现。
+     * skillsStale：通道已就绪却没有 skills 节——宿主半还是旧结构（浏览器半
+     * 刷新即生效，宿主半要重启）。
      */
-    const routeOps = draft => [
-      { op: 'set', path: ['presets', 'fallback'], value: draft.fallback },
-      { op: 'set', path: ['presets', 'routes'], value: draft.routes },
-    ]
-
-    /**
-     * 表单快照 → 编辑面板入参。loading 只表示通道尚未应答；其余拿不到值的
-     * 情形（行未激活、schema 不接受、通道缺席）都按"不可用"呈现。
-     */
-    const fromSnapshot = snapshot => ({
-      section: snapshot?.status === 'ready' ? sectionOf(snapshot.value) : undefined,
-      loading: snapshot?.status === 'loading',
-      writable: snapshot?.writable !== false,
-    })
+    const fromSnapshot = snapshot => {
+      const value = snapshot?.status === 'ready' ? snapshot.value : undefined
+      const skills = sectionOf(value, 'skills')
+      return {
+        loading: snapshot?.status === 'loading',
+        writable: snapshot?.writable !== false,
+        presets: sectionOf(value, 'presets'),
+        skills,
+        skillsStale: value !== undefined && skills === undefined,
+      }
+    }
 
     /**
      * 订阅 configForms 活表单。表单的 getSnapshot / subscribe 是原型方法，
@@ -555,7 +779,7 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
       const field = (key, prop) => h('label', { style: css.row },
         h('span', { style: css.label }, t(key)),
         h('input', {
-          type: 'text', style: off ? { ...css.input, opacity: 0.55 } : css.input,
+          type: 'text', style: off ? { ...css.input, ...DIM } : css.input,
           value: value[prop], disabled: off, spellCheck: false, 'aria-label': `${name} ${t(key)}`,
           onChange: e => edit({ provider: value.provider, model: value.model, [prop]: e.target.value }, mode),
         }),
@@ -579,7 +803,6 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
     }
 
     let listSeq = 0
-    const { createPortal } = require('react-dom')
 
     /** 触屏判定：主输入是触摸 / 无悬停，或这次会话里碰过屏幕。监听在 apply
      * 里装好（见 armTouch），第一次点按之前就在了。 */
@@ -665,6 +888,10 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
         list,
       }
     }
+
+    /** 选择框里「跟随会话模型」这一项的值。目录项的值是不透明序号：选中后
+     * 只按序号查回 provider / model，绝不从值里解析（model id 里可能有任何字符）。 */
+    const INHERIT_KEY = 'inherit'
 
     /**
      * 带搜索的下拉选择（原生元素）：触发按钮始终是同一个元素，宽度不随展开
@@ -826,7 +1053,7 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
           ref: triggerRef, type: 'button', disabled, title: selected?.label ?? selected?.title,
           'aria-haspopup': 'dialog', 'aria-expanded': open, 'aria-controls': open ? ids.popup : undefined,
           'aria-label': `${name} ${t('model')}：${selected?.label ?? selected?.title ?? ''}`,
-          style: disabled ? { ...css.trigger, opacity: 0.55 } : css.trigger,
+          style: disabled ? { ...css.trigger, ...DIM } : css.trigger,
           onClick: event => (open ? close(true) : openMenu(event)),
         }, h('span', { style: css.triggerLabel }, selected?.label ?? selected?.title), caret),
         open && anchor !== null ? createPortal(h('div', {
@@ -924,7 +1151,8 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
       if (catalog.source === null || snapshot.status === 'error') {
         return h('div', { style: css.fields },
           snapshot.status === 'error' && h('p', { style: css.error, role: 'alert' },
-            t('catalogFailed'), snapshot.error,
+            t('catalogFailed'),
+            snapshot.error,
             h('button', { type: 'button', style: css.linkBtn, onClick: () => catalog.load() }, t('retry'))),
           h(RouteFields, { value, name, onChange, disabled, chained, t }),
         )
@@ -970,110 +1198,56 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
       })
     }
 
+    /** 筛选框 + 清除 + 匹配计数（Agent 卡片与技能卡片共用）。只影响显示，不动草稿。 */
+    function FilterBar({ value, onChange, placeholder, countKey, total, shown, t }) {
+      const inputRef = useRef(null)
+      return h('div', { style: css.toolbar },
+        h('input', {
+          ref: inputRef, type: 'text', role: 'searchbox', value, placeholder,
+          spellCheck: false, style: css.filter, 'aria-label': placeholder,
+          onChange: e => onChange(e.target.value),
+          onKeyDown: event => {
+            // 有筛选词时 Escape 先清空筛选，不关设置面板；组字期间的 Escape 是取消输入
+            if (event.key !== 'Escape' || value === '' || event.nativeEvent?.isComposing) return
+            event.preventDefault()
+            event.stopPropagation()
+            onChange('')
+          },
+        }),
+        // 清除按钮点完自己就卸载了：焦点先交还筛选框，别丢在 body 上
+        value === '' ? null : h('button', {
+          type: 'button', style: { ...css.linkBtn, margin: 0 },
+          onClick: () => { onChange(''); inputRef.current?.focus({ preventScroll: true }) },
+        }, t('clearFilter')),
+        value.trim() === '' ? null : statusLine(t(countKey, { m: shown, n: total }), css.hint, 'status'),
+      )
+    }
+
     /**
-     * 共享的路由表编辑面板：值 / 保存由三个数据通道各自提供。
-     * @param cacheKey 草稿缓存键（一个入口一份，三个入口互不串）。
+     * 「Agent 预设配置」：通用默认路由 + 每个领域 Agent 一张卡片（一行两张，
+     * 可按名称 / 标识 / 简介筛选）。值与保存由页面提供（configForms 活表单）。
      * @param section 服务端当前值（{fallback,routes}，plain）；undefined 表示
      *   尚未拿到（见 loading）。
-     * @param loading 通道尚未应答时为 true（其余无值情形显示"不可用"）。
-     * @param writable false 时禁用编辑与保存。
-     * @param save(draft) 保存实现；抛错或返回 false 判为失败。
-     * @param heading 标题层级：设置节 h2，卡片 / 行配置页 h4（与宿主同刻度）。
      */
-    function RouteEditor({ cacheKey, section, loading, writable, save, t, title, desc, heading = 'h4' }) {
-      // state 只在用户编辑后存在：服务端内容没变就沿用（哪怕只换了引用，
-      // 例如镜像重读），变了则回到服务端值，或恢复同一服务端值上的草稿。
-      const base = section === undefined ? null : cloneAll(section)
-      const [state, setState] = useState(null)
-      const [status, setStatus] = useState({ kind: 'idle' })
-      const [tab, setTab] = useState(() => lastTab)
-      const [tabId] = useState(() => `yushe-agent-kit-tabs-${++tabSeq}`)
-      const [agentFilter, setAgentFilter] = useState('')
-      const tabsRef = useRef(null)
-      const view = base === null ? null
-        : (state !== null && allEqual(state.base, base) ? state : restore(cacheKey, base))
+    function PresetsEditor({ section, loading, writable, save, filter, onFilterChange, status, onStatus, t }) {
+      const base = useMemo(() => (section === undefined ? null : clonePresets(section)), [section])
+      const { view, patch, dirty, saving, commit, stale, discard } = useDraft('presets', base, save, draft => draft, status, onStatus)
       const rosterSnapshot = useStore(roster)
       useEffect(() => { roster.load() }, [])
-      // 页签栏还没挂上（加载中 / 不可用）时不量
-      const tabsMounted = view !== null
-
-      useLayoutEffect(() => { placePill(tabsRef.current) }, [tab, tabsMounted])
-      // 轨道或页签的尺寸变了（字体到位、容器变宽变窄、窄到换行）重量一次
-      useLayoutEffect(() => {
-        const group = tabsRef.current
-        if (group === null || typeof ResizeObserver === 'undefined') return undefined
-        const observer = new ResizeObserver(() => { placePill(group) })
-        observer.observe(group)
-        for (const item of Array.from(group.children)) observer.observe(item)
-        return () => { observer.disconnect() }
-      }, [tabsMounted])
-
-      useEffect(() => {
-        // 服务端值变了：同一入口上基于旧值的草稿作废
-        if (base === null) return
-        const kept = drafts.get(cacheKey)
-        if (kept !== undefined && !allEqual(kept.base, base)) drafts.delete(cacheKey)
-      }, [cacheKey, section])
-
-      const patch = change => {
-        setStatus({ kind: 'idle' })
-        setState(previous => {
-          const current = previous !== null && allEqual(previous.base, base) ? previous : view
-          const next = { base: current.base, draft: change(current.draft) }
-          remember(cacheKey, next)
-          return next
-        })
-      }
-      const dirty = view !== null && !allEqual(view.base, view.draft)
-      const incomplete = view !== null && (isIncomplete(view.draft.fallback) || view.draft.routes.some(isIncomplete))
-      // 只读，或保存进行中（此时的新输入会被保存后的回写覆盖）：锁定编辑
-      const locked = writable === false || status.kind === 'saving'
-
-      const commit = useCallback(async () => {
-        if (view === null || !dirty) return
-        setStatus({ kind: 'saving' })
-        try {
-          const ok = await save(cloneAll(view.draft))
-          setStatus(ok ? { kind: 'saved' } : { kind: 'rejected' })
-        } catch (error) {
-          setStatus({ kind: 'error', message: error instanceof Error ? error.message : String(error) })
-        }
-      }, [save, dirty, view])
 
       if (view === null) return statusLine(loading ? t('loading') : t('unavailable'), css.status, 'status')
       const draft = view.draft
+      const off = saving || writable === false
       const chainNote = route => (chainOf(route) === undefined
         ? null
-        : statusLine(t('chainKept').replace('{n}', String(route.candidates.length)), css.hint))
-      const domains = t('domains')
-      // 每页各自标记未保存的修改：在另一页改了什么，页签上看得见
-      const generalDirty = !sameRoute(draft.fallback, view.base.fallback) || !sameChain(draft.fallback, view.base.fallback)
-      const presetsDirty = !routesEqual(draft.routes, view.base.routes)
-
-      const selectTab = next => { lastTab = next; setTab(next) }
-      const tabs = [
-        { key: 'general', label: t('tabGeneral'), marked: generalDirty },
-        { key: 'presets', label: t('tabPresets'), marked: presetsDirty },
-      ]
-      // 方向键在页签间循环（上下留给窄容器换行的情况），Home / End 跳到
-      // 两端；按键即选中，焦点跟着走
-      const onTabKeyDown = event => {
-        if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
-        const buttons = Array.from(event.currentTarget.querySelectorAll('[role="tab"]'))
-        const current = buttons.indexOf(event.target.closest('[role="tab"]'))
-        if (current < 0 || buttons.length === 0) return
-        event.preventDefault()
-        const next = event.key === 'Home' ? 0
-          : event.key === 'End' ? buttons.length - 1
-            : (current + (event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length
-        selectTab(tabs[next].key)
-        buttons[next]?.focus()
-      }
+        : statusLine(t('chainKept', { n: route.candidates.length }), css.hint))
+      const incomplete = isIncomplete(draft.fallback) || draft.routes.some(isIncomplete)
       const picker = (route, name, apply) => h(ModelPicker, {
-        value: route, name, t, disabled: locked, chained: chainOf(route) !== undefined, onChange: apply,
+        value: route, name, t, disabled: off, chained: chainOf(route) !== undefined, onChange: apply,
       })
 
-      const general = h('div', { style: css.block, role: 'group', 'aria-label': t('fallback') },
+      // 通用默认路由
+      const fallback = h('div', { style: css.block, role: 'group', 'aria-label': t('fallback') },
         h('div', { style: css.head },
           h('span', { style: { ...css.badge, fontWeight: 600 } }, t('fallback')),
         ),
@@ -1082,15 +1256,18 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
         statusLine(t('fallbackHint'), css.hint),
         chainNote(draft.fallback),
       )
+
       // Agent 卡片的筛选：按名称、预设 id、专线工具名、简介匹配，即时生效。
-      // 只影响显示、不动草稿（保存的是整张路由表）；切页后回来筛选还在，
-      // 关掉面板再打开则清空。
-      const agentNeedle = agentFilter.trim().toLowerCase()
+      // 只影响显示、不动草稿（保存的是整张路由表）。筛选词由页面外壳保存：
+      // 切页签后回来还在，关掉面板再打开则清空。
+      const agentNeedle = filter.trim().toLowerCase()
       const cards = draft.routes.map((route, i) => {
-        // 一个 Agent 一张卡片：标题与简介取自预设名册，名册不可用时回退到标识
+        // 一个 Agent 一张卡片：标题与简介取自预设名册；名册不可用时依次退到
+        // 本面板的领域译名、标识
         const label = labelOf(route, i)
         const meta = rosterSnapshot.rows.find(row => row.id === route.preset)
-        const title = meta?.name ?? domains?.[route.preset] ?? label
+        const domain = t(`domain.${route.preset}`)
+        const title = meta?.name ?? (domain !== `domain.${route.preset}` ? domain : label)
         return {
           route, i, meta, title,
           search: `${title} ${label} ${route.tool ?? ''} ${meta?.description ?? ''}`.toLowerCase(),
@@ -1101,28 +1278,13 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
       const incompleteHidden = agentNeedle !== ''
         && cards.some(card => isIncomplete(card.route) && !shownCards.includes(card))
 
-      const presets = draft.routes.length === 0
+      const agents = draft.routes.length === 0
         ? statusLine(t('noRoutes'), css.hint)
         : h('div', { style: css.tabBody },
-          h('div', { style: css.toolbar },
-            h('input', {
-              type: 'text', role: 'searchbox', value: agentFilter, placeholder: t('filterAgents'),
-              spellCheck: false, style: css.filter, 'aria-label': t('filterAgents'),
-              onChange: e => setAgentFilter(e.target.value),
-              onKeyDown: event => {
-                // 有筛选词时 Escape 先清空筛选，不关设置面板；组字期间的 Escape 是取消输入
-                if (event.key !== 'Escape' || agentFilter === '' || event.nativeEvent?.isComposing) return
-                event.preventDefault()
-                event.stopPropagation()
-                setAgentFilter('')
-              },
-            }),
-            agentFilter === '' ? null : h('button', {
-              type: 'button', style: { ...css.linkBtn, margin: 0 }, onClick: () => setAgentFilter(''),
-            }, t('clearFilter')),
-            agentNeedle === '' ? null : statusLine(
-              t('agentCount').replace('{m}', String(shownCards.length)).replace('{n}', String(cards.length)), css.hint, 'status'),
-          ),
+          h(FilterBar, {
+            value: filter, onChange: onFilterChange, placeholder: t('filterAgents'),
+            countKey: 'agentCount', total: cards.length, shown: shownCards.length, t,
+          }),
           shownCards.length === 0
             ? statusLine(t('noMatchAgents'), css.hint)
             : h('div', { style: css.stack }, shownCards.map(({ route, i, meta, title }) =>
@@ -1134,7 +1296,7 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
                   ),
                   h('label', { style: css.row },
                     h('input', {
-                      type: 'checkbox', checked: route.enabled, disabled: locked, title: t('enabledHint'),
+                      type: 'checkbox', checked: route.enabled, disabled: off, title: t('enabledHint'),
                       onChange: e => patch(current => ({
                         ...current,
                         routes: current.routes.map((r, j) => (j === i ? { ...r, enabled: e.target.checked } : r)),
@@ -1155,20 +1317,211 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
               ))),
         )
 
-      // 顺序：保存中不重复按钮文字 → 被拒绝 / 失败（下一次编辑即清掉）→
-      // 未填全 → 有未保存的修改 → 已保存（服务端若没回到草稿的值，脏状态优先）。
-      const saveLine = status.kind === 'saving' ? ''
-        : status.kind === 'rejected' ? t('saveRejected')
-          : status.kind === 'error' ? t('saveFailed') + status.message
-            : incomplete ? t('incomplete') + (incompleteHidden ? t('incompleteHidden') : '')
-              : dirty ? t('dirtyHint')
-                : status.kind === 'saved' ? t('saved') : ''
+      return h('div', { style: css.tabBody },
+        fallback,
+        h('div', { style: css.blockDivided, role: 'group', 'aria-label': t('agents') },
+          h('div', { style: css.head }, h('span', { style: { fontWeight: 600 } }, t('agents'))),
+          agents,
+        ),
+        h('p', { style: css.hint }, t('rules')),
+        h(SaveBar, {
+          t, commit, discard, writable, status, dirty, stale,
+          blocked: incomplete, blockedLine: t('incomplete') + (incompleteHidden ? t('incompleteHidden') : ''),
+          savedText: t('savedPresets'),
+        }),
+      )
+    }
+
+    /**
+     * 「技能配置」：套件自带的技能一张卡片一个，可逐个开关，并选择从哪里
+     * 调用。清单走宿主半自建的只读 route；设置读写 configForms 活表单。
+     * @param section 服务端当前值（{items}，plain）；undefined 表示尚未拿到，
+     *   或（stale 时）宿主半还是旧结构。
+     */
+    function SkillsEditor({ section, stale: hostStale, loading, writable, save, filter, onFilterChange, status, onStatus, t }) {
+      const base = useMemo(() => (section === undefined ? null : cloneSkills(section)), [section])
+      const snapshot = useStore(skillCatalog)
+      const list = snapshot.status === 'ready' ? (snapshot.skills ?? []) : []
+      // 保存时只写清单里还在的技能：包升级后消失的技能，它留下的旧行顺手清掉。
+      // 加载不了的技能也算在册（目录还在，可能只是一时读不到）：它的设置原样保留
+      const names = useMemo(() => new Set(list.map(skill => skill.name)), [snapshot])
+      const payloadOf = useCallback(draft => draft.items.filter(line => names.has(line.name)), [names])
+      const { view, patch, dirty, saving, commit, stale, discard } = useDraft('skills', base, save, payloadOf, status, onStatus)
+      useEffect(() => { skillCatalog.load() }, [])
+      // 卡片上说明文字的 id：同一页里多张卡片各不相同，供开关的 aria-describedby 指过来
+      const hintPrefix = `yushe-agent-kit-skill-${useId().replaceAll(':', '')}`
+
+      if (view === null) return statusLine(hostStale ? t('skillsStale') : (loading ? t('loading') : t('unavailable')), css.status, 'status')
+
+      // 清单没读到就什么都不画：读不到清单时不能保存（会把没显示的行写丢）
+      const listNote = snapshot.status === 'error' || skillCatalog.source === null
+        ? h('p', { style: css.error, role: 'alert' },
+          t('skillsFailed'), snapshot.error,
+          h('button', { type: 'button', style: css.linkBtn, onClick: () => skillCatalog.load(true) }, t('retry')))
+        : snapshot.status !== 'ready' ? statusLine(t('skillsLoading'), css.status, 'status') : null
+      const ready = listNote === null && list.length > 0
+      const needle = filter.trim().toLowerCase()
+      const lines = skillMap(view.draft.items)
+      const cards = list.map(skill => ({
+        skill,
+        line: lines.get(skill.name) ?? DEFAULT_SKILL,
+        search: `${skill.name} ${skill.description ?? ''}`.toLowerCase(),
+      }))
+      const shown = needle === '' ? cards : cards.filter(card => card.search.includes(needle))
+      const off = saving || writable === false
+      // 草稿是整节 {items}：改的是其中一行
+      const setLine = (skill, change) => patch(section => ({ items: withSkillLine(section.items, skill.name, change) }))
+      const toggle = (text, title, checked, disabled, onChange, describedBy) => h('label', { style: css.row },
+        h('input', { type: 'checkbox', checked, disabled, title, onChange, 'aria-describedby': describedBy }),
+        text)
+      // 一个技能一张卡片：名称 + 启用开关，简介，两种调用方式（关掉的技能谈不上
+      // 从哪里调用：两个调用开关跟着变灰）；加载不了的技能只说明原因。
+      // 说明不只靠悬停提示：关掉时、两个调用方式都关掉时，卡片上直接写明后果，
+      // 开关经 aria-describedby 指向这句话
+      const skillCard = ({ skill, line }) => {
+        const broken = skill.error !== undefined
+        const nobody = line.enabled && !line.modelInvocable && !line.userInvocable
+        const hintId = !line.enabled ? `${hintPrefix}-${skill.name}-off`
+          : nobody ? `${hintPrefix}-${skill.name}-none` : undefined
+        return h('div', { key: skill.name, style: css.card, role: 'group', 'aria-label': skill.name },
+          h('div', { style: css.cardHead },
+            h('div', { style: css.cardMain }, h('div', { style: css.skillName, title: skill.name }, skill.name)),
+            toggle(t('enabled'), t('skillEnabledHint'), line.enabled && !broken, off || broken,
+              e => setLine(skill, current => ({ ...current, enabled: e.target.checked })), hintId),
+          ),
+          broken
+            ? statusLine(t('skillBroken') + String(skill.error).split('\n')[0], css.error, 'alert')
+            : h(React.Fragment, null,
+              skill.description ? h('p', { style: css.desc }, skill.description) : null,
+              h('div', { style: line.enabled ? css.invocation : { ...css.invocation, ...DIM } },
+                toggle(t('modelInvocable'), t('modelInvocableHint'), line.modelInvocable, off || !line.enabled,
+                  e => setLine(skill, current => ({ ...current, modelInvocable: e.target.checked })), hintId),
+                toggle(t('userInvocable', { name: skill.name }), t('userInvocableHint'), line.userInvocable, off || !line.enabled,
+                  e => setLine(skill, current => ({ ...current, userInvocable: e.target.checked })), hintId),
+              ),
+              hintId === undefined ? null : h('p', { style: css.hint, id: hintId }, t(!line.enabled ? 'skillOffNote' : 'nobodyMayInvoke')),
+            ),
+        )
+      }
+
+      return h('div', { style: css.tabBody },
+        list.length === 0
+          ? (listNote ?? statusLine(t('skillsEmpty'), css.hint))
+          : h('div', { style: css.block, role: 'group', 'aria-label': t('tabSkills') },
+            h(FilterBar, {
+              value: filter, onChange: onFilterChange, placeholder: t('filterSkills'),
+              countKey: 'skillCount', total: cards.length, shown: shown.length, t,
+            }),
+            shown.length === 0
+              ? statusLine(t('noMatchSkills'), css.hint)
+              : h('div', { style: css.stack }, shown.map(skillCard)),
+          ),
+        ready ? h('p', { style: css.hint }, t('skillsRules')) : null,
+        h(SaveBar, {
+          t, commit, discard, writable, status, dirty, stale,
+          blocked: !ready, blockedLine: '', savedText: t('savedSkills'),
+        }),
+      )
+    }
+
+    /** 最后看的页签与页签 id 序号：切换设置导航或关闭面板后再回来，停在原页。 */
+    let lastTab = 'skills'
+    let tabSeq = 0
+
+    /**
+     * 配置页外壳：订阅 configForms 活表单，把两节的服务端值交给各编辑器；
+     * 多于一个编辑器时画页签栏（页签上的圆点 = 那一节有未保存的修改，没
+     * 挂载的页签同样算数）。每个编辑器自带保存栏；各页的筛选词由这里保存。
+     * @param panels 这一页放哪些编辑器（顺序即页签顺序）。
+     * @param heading 标题层级：设置节 h2；行配置页不画标题（页面自己画了）。
+     */
+    function ConfigPage({ t, form, heading, title, desc, panels }) {
+      const snapshot = useForm(form)
+      const state = useMemo(() => fromSnapshot(snapshot), [snapshot])
+      const bases = useMemo(() => ({
+        presets: state.presets === undefined ? null : clonePresets(state.presets),
+        skills: state.skills === undefined ? null : cloneSkills(state.skills),
+      }), [state])
+      const [tab, setTab] = useState(() => (panels.includes(lastTab) ? lastTab : panels[0]))
+      const [tabId] = useState(() => `yushe-agent-kit-tabs-${++tabSeq}`)
+      // 各页的筛选词跟着页面走：只挂载当前页的编辑器，筛选词放在编辑器里会随
+      // 切页签丢掉；放在这里，切页签后回来还在，关掉面板再打开（重新挂载）则清空
+      const [filters, setFilters] = useState({})
+      // 各页的保存状态同理（「已保存」的反馈不会因为切了一下页签就没了）；重新挂载则清零
+      const [statuses, setStatuses] = useState({})
+      const tabsRef = useRef(null)
+      useDraftVersion()
+      // skills 节缺席但通道已就绪 = 宿主半是旧结构：技能页照常挂上，里面说明原因
+      const ready = key => bases[key] !== null || (key === 'skills' && state.skillsStale)
+      const anyReady = panels.some(ready)
+      const tabbed = panels.length > 1
+      // 页签栏还没挂上（加载中 / 不可用）时不量
+      const tabsMounted = tabbed && anyReady
+
+      /**
+       * 一次保存的两条路径操作（预设）或一条（技能）：整节写入。官方设置通道
+       * 按路径校验 volatile 声明，路径都落在 volatile 字段内。
+       */
+      const saveSection = useCallback(async (key, value) => {
+        const ops = key === 'presets'
+          ? [
+            { op: 'set', path: ['presets', 'fallback'], value: value.fallback },
+            { op: 'set', path: ['presets', 'routes'], value: value.routes },
+          ]
+          : [{ op: 'set', path: ['skills', 'items'], value }]
+        return await form.mutate(ops, snapshot.revision)
+      }, [form, snapshot.revision])
+
+      useLayoutEffect(() => { placePill(tabsRef.current) }, [tab, tabsMounted])
+      // 轨道或页签的尺寸变了（字体到位、容器变宽变窄、窄到换行）重量一次
+      useLayoutEffect(() => {
+        const group = tabsRef.current
+        if (group === null || typeof ResizeObserver === 'undefined') return undefined
+        const observer = new ResizeObserver(() => { placePill(group) })
+        observer.observe(group)
+        for (const item of Array.from(group.children)) observer.observe(item)
+        return () => { observer.disconnect() }
+      }, [tabsMounted])
+
+      if (!anyReady) return statusLine(state.loading ? t('loading') : t('unavailable'), css.status, 'status')
+
+      const editorProps = key => ({
+        writable: state.writable, save: value => saveSection(key, value),
+        filter: filters[key] ?? '', onFilterChange: value => { setFilters(current => ({ ...current, [key]: value })) },
+        status: statuses[key] ?? IDLE_STATUS, onStatus: next => { setStatuses(current => ({ ...current, [key]: next })) },
+        t,
+      })
+      const editorOf = key => (key === 'presets'
+        ? h(PresetsEditor, { section: state.presets, loading: state.loading, ...editorProps('presets') })
+        : h(SkillsEditor, { section: state.skills, stale: state.skillsStale, loading: state.loading, ...editorProps('skills') }))
+      if (!tabbed) return h('div', { style: css.panel }, editorOf(panels[0]))
+
+      const selectTab = next => { lastTab = next; setTab(next) }
+      const tabs = panels.map(key => ({
+        key,
+        label: t(key === 'presets' ? 'tabPresets' : 'tabSkills'),
+        marked: isDirty(key, bases[key]),
+      }))
+      // 方向键在页签间循环（上下留给窄容器换行的情况），Home / End 跳到
+      // 两端；按键即选中，焦点跟着走
+      const onTabKeyDown = event => {
+        if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
+        const buttons = Array.from(event.currentTarget.querySelectorAll('[role="tab"]'))
+        const current = buttons.indexOf(event.target.closest('[role="tab"]'))
+        if (current < 0 || buttons.length === 0) return
+        event.preventDefault()
+        const next = event.key === 'Home' ? 0
+          : event.key === 'End' ? buttons.length - 1
+            : (current + (event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length
+        selectTab(tabs[next].key)
+        buttons[next]?.focus()
+      }
       return h('div', { style: css.panel },
         h('style', { 'data-yak': 'tabs' }, TAB_CSS),
-        h(heading, { style: heading === 'h2' ? css.title : css.cardTitle }, title),
-        h('p', { style: css.desc }, desc),
+        title === null ? null : h(heading, { style: heading === 'h2' ? css.title : css.cardTitle }, title),
+        desc === null ? null : h('p', { style: css.desc }, desc),
         h('div', {
-          ref: tabsRef, className: TAB_CLASS.tabs, role: 'tablist', 'aria-label': title, onKeyDown: onTabKeyDown,
+          ref: tabsRef, className: TAB_CLASS.tabs, role: 'tablist', 'aria-label': title ?? t('sectionTitle'), onKeyDown: onTabKeyDown,
         }, tabs.map(({ key, label, marked }) => h('button', {
           key, type: 'button', role: 'tab', id: `${tabId}-${key}`, className: TAB_CLASS.tab,
           'aria-selected': tab === key, 'aria-controls': `${tabId}-panel`,
@@ -1178,98 +1531,22 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
         }, h('span', { className: TAB_CLASS.label, 'data-marked': marked ? 'true' : undefined }, label,
           // 本页有未保存的修改：文字后一枚圆点，不占布局（出现时文字不跳）
           marked ? h('span', { style: css.hidden }, `（${t('dirtyHint')}）`) : null)))),
-        h('div', { role: 'tabpanel', id: `${tabId}-panel`, 'aria-labelledby': `${tabId}-${tab}` },
-          tab === 'general' ? general : presets),
-        h('p', { style: css.hint }, t('rules')),
-        writable === false && statusLine(t('readonly'), css.status, 'status'),
-        h('div', { style: css.actions },
-          h('button', {
-            type: 'button',
-            style: { ...css.saveBtn, ...(dirty && !incomplete && writable !== false ? {} : { opacity: 0.5, cursor: 'default' }) },
-            disabled: !dirty || incomplete || writable === false || status.kind === 'saving',
-            onClick: commit,
-          }, status.kind === 'saving' ? t('saving') : t('save')),
-          saveLine === '' ? null : statusLine(saveLine,
-            status.kind === 'rejected' || status.kind === 'error' || incomplete ? css.error : css.status,
-            status.kind === 'rejected' || status.kind === 'error' ? 'alert' : 'status'),
-        ),
+        h('div', { role: 'tabpanel', id: `${tabId}-panel`, 'aria-labelledby': `${tabId}-${tab}` }, editorOf(tab)),
       )
     }
 
-    /** A 通道：详情页卡片（bundle 座位），数据走自建 route。 */
-    function RoutePanel(props) {
-      const t = props.t ?? (key => key)
-      const [snapshot, setSnapshot] = useState({ status: 'loading', writable: true })
-
-      useEffect(() => {
-        let live = true
-        fetch(ROUTE)
-          .then(response => (response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`))))
-          .then(body => { if (live) setSnapshot({ status: 'ready', value: body, writable: true }) })
-          .catch(() => { if (live) setSnapshot({ status: 'unavailable', writable: false }) })
-        return () => { live = false }
-      }, [])
-
-      const save = useCallback(async draft => {
-        const response = await fetch(ROUTE, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ presets: draft }),
-        })
-        if (!response.ok) {
-          const detail = await response.json().catch(() => undefined)
-          throw new Error(typeof detail?.error === 'string' ? detail.error : `HTTP ${response.status}`)
-        }
-        setSnapshot({ status: 'ready', value: await response.json(), writable: true })
-        return true
-      }, [])
-
-      const { section, loading, writable } = fromSnapshot(snapshot)
-      return h(RouteEditor, {
-        cacheKey: 'bundle', section, loading, writable, save, t, heading: 'h4',
-        title: t('routeTitle'), desc: t('routeDesc'),
-      })
+    /** 行配置页：`view === 'summary'` 要的是一句话简介（该行缺描述时才用得上），
+     *  `page` 是整页表单。标题与描述由插件页自己画，这里不再重复。 */
+    function RowPanel({ row, view, form, t }) {
+      return view === 'summary'
+        ? t(row.summary)
+        : h(ConfigPage, { t, form, heading: 'h4', title: null, desc: null, panels: row.panels })
     }
 
-    /** 行详情页要的是一句话描述（summary）或整页表单（page）。 */
-    function RowPanel(props) {
-      return props.view === 'summary'
-        ? (props.t ?? (key => key))('summary')
-        : h(RowPage, props)
-    }
-
-    /** B 通道：行配置页（row 座位），配置中心行与预设行共用。数据订阅
-     *  configForms 活表单（pet 模式）——页面注入的 state 只是渲染时的一帧，
-     *  保存后不会自己更新。配置中心行未激活时它的 namespace 不被服务，表单
-     *  自己就是"不可用"，页面据此显示不可用；激活后自动就绪。 */
-    function RowPage(props) {
-      const t = props.t ?? (key => key)
-      const form = props.live
-      const snapshot = useForm(form)
-      const { section, loading, writable } = fromSnapshot(snapshot)
-
-      const save = useCallback(async draft => await form.mutate(routeOps(draft), snapshot.revision), [form, snapshot.revision])
-
-      return h(RouteEditor, {
-        cacheKey: 'row', section, loading, writable, save, t, heading: 'h4',
-        title: t('rowTitle'), desc: t('rowDesc'),
-      })
-    }
-
-    /** C 通道：设置面板的 kit 顶级导航节（settings.section 座位）。 */
-    function SettingsSection(props) {
-      const { form, t = key => key } = props
-      const snapshot = useForm(form)
-      const { section, loading, writable } = fromSnapshot(snapshot)
-
-      const save = useCallback(
-        async draft => await form.mutate(routeOps(draft), snapshot.revision),
-        [form, snapshot.revision],
-      )
-
-      return h(RouteEditor, {
-        cacheKey: 'settings', section, loading, writable, save, t, heading: 'h2',
-        title: t('sectionTitle'), desc: t('sectionDesc'),
+    /** 设置面板的「语枢套件」节：技能与 Agent 预设两个页签。 */
+    function SettingsSection({ form, t }) {
+      return h(ConfigPage, {
+        t, form, heading: 'h2', title: t('sectionTitle'), desc: t('sectionDesc'), panels: ['skills', 'presets'],
       })
     }
 
@@ -1286,34 +1563,24 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
         // 服务存在时运行，缺服务时这段代码不执行，入口自动缺席。
         if (typeof ctx.inject !== 'function') return
 
-        // 语言服务可选：缺失时回退浏览器语言。
-        const localeRef = { current: null }
-        ctx.inject(['locale'], (scope) => {
-          localeRef.current = scope.locale
-          if (typeof scope.effect === 'function') {
-            scope.effect(() => () => { localeRef.current = null }, 'yushe-agent-kit: locale handle')
-          }
-        })
+        ctx.inject(['slots', 'locale'], (scope) => {
+          const { slots, locale } = scope
+          // 文案经宿主 locale 服务注册（pet / market 同款）：按界面语言取词，
+          // 缺词回退英文；面板随 locale 版本重绘，导航标签由设置外壳重新取词
+          scope.effect(() => locale.register(NS, DICTS), 'yushe-agent-kit: dictionaries')
+          const t = locale.bind(NS)
 
-        ctx.inject(['slots'], (scope) => {
-          const slots = scope.slots
-          const lang = () => {
-            const active = localeRef.current?.getSnapshot?.().active
-            return typeof active === 'string' && active.toLowerCase().startsWith('zh') ? 'zh' : 'en'
-          }
-          const t = key => DICTS[lang()]?.[key] ?? key
-
-          // B + C 通道：行配置页（配置中心行、预设行各一个"配置"按钮，同一份
-          // 配置）与设置面板的 kit 节。三者都读写 configForms 活表单（pet
-          // 模式）：配置中心行未激活时显示不可用，激活后自动就绪。
+          // 行配置页（配置中心行、技能行、预设行各一个"配置"按钮）与设置面板的
+          // kit 节，都读写 configForms 活表单：配置中心行未激活时它的 namespace
+          // 不被服务，表单自己就是"不可用"，页面据此显示不可用；激活后自动就绪。
           ctx.inject(['configForms'], (formsScope) => {
             try {
               const form = formsScope.configForms.get(CONFIG_ROW_ID)
               slots.inject('plugins.row.config', function* () {
-                for (const key of ROW_KEYS) {
+                for (const row of ROWS) {
                   yield slots.register(
-                    { name: 'plugins.row.config', key, locale: NS },
-                    props => h(RowPanel, { ...props, live: form, t }),
+                    { name: 'plugins.row.config', key: `${BUNDLE_NAME}#${row.id}`, locale: NS },
+                    props => h(RowPanel, { ...props, row, form, t }),
                   )
                 }
               })
@@ -1326,15 +1593,15 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
                   locale: NS,
                 }, props => h(SettingsSection, { ...props, form, t }))
               })
-            } catch { /* configForms 不可用：两个入口缺席 */ }
+            } catch { /* configForms 不可用：各入口缺席 */ }
           })
 
           // 模型目录：与对话里的模型选择器同源（`remote.session.modelCatalog()`）。
           // `remote.session` 命名空间与本插件并列装配，官方做法是在使用时经
-          // scoped inject 取；取不到时选择框退回手填，三个入口不受影响。
-          ctx.inject(['remote', 'remote.session'], (scope) => {
+          // scoped inject 取；取不到时选择框退回手填，各入口不受影响。
+          ctx.inject(['remote', 'remote.session'], (remoteScope) => {
             let session
-            try { session = scope.remote?.session } catch { session = undefined }
+            try { session = remoteScope.remote?.session } catch { session = undefined }
             if (session === undefined || typeof session.modelCatalog !== 'function') return
             catalog.attach({
               read: () => session.modelCatalog(),
@@ -1342,42 +1609,60 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
             })
             const offs = []
             for (const event of ['llm/adapters-updated', 'llm/models-updated', 'settings/document-updated']) {
-              try { offs.push(scope.remote.$on(event, () => catalog.refresh())) } catch { /* 该事件未转发 */ }
+              try { offs.push(remoteScope.remote.$on(event, () => catalog.refresh())) } catch { /* 该事件未转发 */ }
             }
             if (typeof ctx.on === 'function') ctx.on('connection/reset', () => catalog.reset())
-            if (typeof scope.effect === 'function') {
-              scope.effect(() => () => { for (const off of offs) off(); catalog.detach() }, 'yushe-agent-kit: model catalog')
+            if (typeof remoteScope.effect === 'function') {
+              remoteScope.effect(() => () => { for (const off of offs) off(); catalog.detach() }, 'yushe-agent-kit: model catalog')
             }
           })
 
           // 预设名册：Agent 卡片的名称与简介取自已注册的预设，与预设定义同源。
-          // 同样在使用时经 scoped inject 取；取不到时卡片只显示标识。
-          ctx.inject(['remote', 'remote.agentPresets'], (scope) => {
+          ctx.inject(['remote', 'remote.agentPresets'], (remoteScope) => {
             let presets
-            try { presets = scope.remote?.agentPresets } catch { presets = undefined }
+            try { presets = remoteScope.remote?.agentPresets } catch { presets = undefined }
             if (presets === undefined || typeof presets.list !== 'function') return
             roster.attach({ read: () => presets.list(), project: value => ({ rows: value?.presets ?? [] }) })
             const offs = []
-            try { offs.push(scope.remote.$on('settings/document-updated', () => roster.refresh())) } catch { /* 该事件未转发 */ }
+            try { offs.push(remoteScope.remote.$on('settings/document-updated', () => roster.refresh())) } catch { /* 该事件未转发 */ }
             if (typeof ctx.on === 'function') ctx.on('connection/reset', () => roster.reset())
-            if (typeof scope.effect === 'function') {
-              scope.effect(() => () => { for (const off of offs) off(); roster.detach() }, 'yushe-agent-kit: preset roster')
+            if (typeof remoteScope.effect === 'function') {
+              remoteScope.effect(() => () => { for (const off of offs) off(); roster.detach() }, 'yushe-agent-kit: preset roster')
             }
           })
 
-          // A 通道：详情页卡片。先探测自建 route（404 = 配置中心行禁用或非
-          // web profile），只有 route 在场才挂卡片。
-          fetch(ROUTE)
-            .then(response => {
-              if (response.status === 404) return
-              slots.inject('plugins.bundle.config', function* () {
-                yield slots.register(
-                  { name: 'plugins.bundle.config', key: BUNDLE_NAME, locale: NS },
-                  props => h(RoutePanel, { ...props, t }),
-                )
-              })
-            })
-            .catch(() => {})
+          // 技能清单：宿主半自建的只读 route（配置中心行禁用或非 web profile 时
+          // 404，页面显示读取失败并可重试）。
+          skillCatalog.attach({
+            read: async () => {
+              try {
+                const response = await fetch(CATALOG_ROUTE, { headers: { accept: 'application/json' } })
+                if (!response.ok) return { ok: false, error: { code: `HTTP ${response.status}`, message: '' } }
+                return { ok: true, value: await response.json() }
+              } catch (error) {
+                return { ok: false, error: { code: '', message: error instanceof Error ? error.message : String(error) } }
+              }
+            },
+            project: value => ({
+              skills: (Array.isArray(value?.skills) ? value.skills : [])
+                .filter(skill => typeof skill?.name === 'string')
+                .map(skill => ({
+                  name: skill.name,
+                  ...(typeof skill.description === 'string' ? { description: skill.description } : {}),
+                  ...(typeof skill.error === 'string' ? { error: skill.error } : {}),
+                })),
+            }),
+          })
+          if (typeof ctx.on === 'function') ctx.on('connection/reset', () => skillCatalog.reset())
+          scope.effect(() => () => { skillCatalog.detach() }, 'yushe-agent-kit: skill catalog')
+          // 插件增删 / 更新后包内容可能变了（装了新版本要重启才生效，重读一次无害）
+          ctx.inject(['remote'], (remoteScope) => {
+            let off
+            try { off = remoteScope.remote.$on('plugin-manager/changed', () => skillCatalog.refresh()) } catch { /* 该事件未转发 */ }
+            if (off !== undefined && typeof remoteScope.effect === 'function') {
+              remoteScope.effect(() => () => { off() }, 'yushe-agent-kit: skill catalog refresh')
+            }
+          })
         })
       },
     }

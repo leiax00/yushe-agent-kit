@@ -36,5 +36,8 @@ export interface KitContext {
     ): void
   }
   on(event: string, ...args: unknown[]): void
+  /** cordis surface for the soft dependency on the config center's `kitConfig` service. */
+  effect(execute: () => unknown, label?: string): void
+  inject<S>(names: string[], closure: (scope: S) => void): void
   [key: string]: unknown
 }

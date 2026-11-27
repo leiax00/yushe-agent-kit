@@ -2,21 +2,21 @@
  * Package-root row: the kit's own configuration center.
  *
  * This row loads the `.` export and owns the whole-kit Config — one volatile
- * container with a section per component (currently `presets`; future
- * components add their sections here). It is also what carries the browser
- * half: the client-modules scanner serves `./client` only for a package-root
- * row, and subpath component rows are not client rows.
+ * container with a section per component (`presets`, `skills`). It is also
+ * what carries the browser half: the client-modules scanner serves `./client`
+ * only for a package-root row, and subpath component rows are not client
+ * rows.
  *
  * On the host side this row:
  * - provides the `kitConfig` service (snapshot + change broadcast) consumed
  *   by component rows through a soft `ctx.inject`;
  * - listens on `settings/document-updated` so official volatile edits reach
  *   the RUNNING config in place and rebroadcast without a fiber restart;
- * - mounts the `/yushe-agent-kit/config` route for the details-page card
- *   (GET answers the live snapshot, POST writes back through the official
- *   config editor).
+ * - serves the read-only `/yushe-agent-kit/catalog` route: what the package
+ *   ships (its skills), which the skills config page lists beside the
+ *   configuration the settings channel already carries.
  *
- * See `route.ts` for the write channel and `kit-config.ts` for the service.
+ * See `route.ts` for the catalog route and `kit-config.ts` for the service.
  */
 import z from '@deepseek-ai/schemastery'
 import {
@@ -27,8 +27,11 @@ import {
   type PresetFallbackRoute,
   type PresetRouteLine,
   type PresetsConfigSection,
+  type SkillLine,
+  type SkillsConfigSection,
 } from './kit-config.js'
-import { registerConfigRoute } from './route.js'
+import { scanKitSkills } from '../skills/catalog.js'
+import { registerCatalogRoute, type CatalogSkill } from './route.js'
 
 /** Structural context surface this entry touches. */
 interface ConfigRowContext {
@@ -49,11 +52,16 @@ export const name = 'yushe-agent-kit'
 export const inject: string[] = []
 
 /** Schemastery-facing (mutable) shape of the container; apply reads the snapshot. */
-type KitConfigInput = { presets: PresetsConfigSection }
+type KitConfigInput = { presets: PresetsConfigSection; skills: SkillsConfigSection }
 
-/** Mutable mirror of the defaults for schemastery's `.default()` typing
+/** Mutable mirror of a readonly default for schemastery's `.default()` typing
  * (schemastery expects mutable plain shapes; the shared defaults are readonly). */
-const asMutablePresets = (value: PresetsConfigSection) => value as never
+const asMutable = <T>(value: T): never => value as never
+
+const candidate = z.union([
+  z.object({ provider: z.string(), model: z.string() }),
+  z.string(),
+])
 
 export const Config: z<KitConfigInput> = z.object({
   presets: z.object({
@@ -66,10 +74,7 @@ export const Config: z<KitConfigInput> = z.object({
       model: z.string().default(DEFAULT_KIT_CONFIG.presets.fallback.model),
       // Explicit candidate chain probed in order; each entry is 'inherit' or
       // a {provider, model} pair. The chain always gains an 'inherit' tail.
-      candidates: z.array(z.union([
-        z.object({ provider: z.string(), model: z.string() }),
-        z.string(),
-      ])),
+      candidates: z.array(candidate),
     }).volatile().default(DEFAULT_KIT_CONFIG.presets.fallback as never),
     routes: z.array(z.object({
       tool: z.string(),
@@ -77,13 +82,19 @@ export const Config: z<KitConfigInput> = z.object({
       provider: z.string(),
       model: z.string(),
       enabled: z.boolean().default(true),
-      candidates: z.array(z.union([
-        z.object({ provider: z.string(), model: z.string() }),
-        z.string(),
-      ])),
+      candidates: z.array(candidate),
     })).volatile().default(DEFAULT_KIT_CONFIG.presets.routes as never),
-  }).default(asMutablePresets(DEFAULT_KIT_CONFIG.presets)),
-}).default(asMutablePresets(DEFAULT_KIT_CONFIG.presets)) as unknown as z<KitConfigInput>
+  }).default(asMutable(DEFAULT_KIT_CONFIG.presets)),
+  skills: z.object({
+    // One line per skill that differs from the defaults (all three on).
+    items: z.array(z.object({
+      name: z.string(),
+      enabled: z.boolean().default(true),
+      modelInvocable: z.boolean().default(true),
+      userInvocable: z.boolean().default(true),
+    })).volatile().default(asMutable<readonly SkillLine[]>(DEFAULT_KIT_CONFIG.skills.items)),
+  }).default(asMutable(DEFAULT_KIT_CONFIG.skills)),
+}).default({}) as unknown as z<KitConfigInput>
 
 export function apply(ctx: ConfigRowContext, config: KitConfigInput = {} as KitConfigInput): void {
   const entryId = ctx.fiber?.entry?.options?.id ?? name
@@ -91,11 +102,12 @@ export function apply(ctx: ConfigRowContext, config: KitConfigInput = {} as KitC
   /**
    * Project the row's live config into the snapshot. `unwrapVolatile` walks
    * the whole tree: the volatile references sit two levels down
-   * (`presets.fallback`, `presets.routes`), and a reference left in place
-   * neither iterates nor serializes.
+   * (`presets.fallback`, `presets.routes`, `skills.items`), and a reference
+   * left in place neither iterates nor serializes.
    */
   const snapshot = (): KitConfigSnapshot => ({
     presets: unwrapVolatile(config?.presets ?? DEFAULT_KIT_CONFIG.presets) ?? DEFAULT_KIT_CONFIG.presets,
+    skills: unwrapVolatile(config?.skills ?? DEFAULT_KIT_CONFIG.skills) ?? DEFAULT_KIT_CONFIG.skills,
   })
 
   const { service, publish, close } = createKitConfigService(snapshot())
@@ -104,7 +116,7 @@ export function apply(ctx: ConfigRowContext, config: KitConfigInput = {} as KitC
 
   // The official volatile channel fires this event when the live value moves
   // (the settings describe serves exactly the volatile fields); debounced
-  // rebroadcast keeps component rows on the fresh routes without a restart.
+  // rebroadcast keeps component rows on the fresh settings without a restart.
   let scheduled = false
   const rebroadcast = (): void => {
     if (scheduled) return
@@ -119,18 +131,24 @@ export function apply(ctx: ConfigRowContext, config: KitConfigInput = {} as KitC
     rebroadcast()
   })
   // Every in-place volatile commit raises `loader/volatile-update` on this
-  // row's own context, whichever channel wrote (settings form, details-page
-  // route, a hand-edited profile patch). It is the direct signal: the
-  // settings event above only follows a re-read of the settings surface.
+  // row's own context, whichever channel wrote (settings form, a hand-edited
+  // profile patch). It is the direct signal: the settings event above only
+  // follows a re-read of the settings surface.
   ctx.on('loader/volatile-update', rebroadcast)
 
-  // Write channel for the details-page card; lives and dies with this row.
+  // Read-only inventory for the config pages; lives and dies with this row.
   if (typeof ctx.inject === 'function') {
     ctx.inject(['webServer'], (scope: { readonly webServer: { register(route: unknown): () => void | Promise<void> } }) => {
       try {
-        registerConfigRoute(ctx, scope, { snapshot, entryId })
+        registerCatalogRoute(ctx, scope, {
+          skills: async (): Promise<CatalogSkill[]> => (await scanKitSkills()).map(entry => ({
+            name: entry.skill?.name ?? entry.dir,
+            ...(entry.skill === undefined ? {} : { description: entry.skill.description }),
+            ...(entry.error === undefined ? {} : { error: entry.error }),
+          })),
+        })
       } catch (error) {
-        ctx.logger?.warn(`yushe-agent-kit: config route skipped: ${String(error)}`)
+        ctx.logger?.warn(`yushe-agent-kit: catalog route skipped: ${String(error)}`)
       }
     })
   }
