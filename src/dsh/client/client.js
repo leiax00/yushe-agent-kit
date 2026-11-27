@@ -10,7 +10,8 @@
  *   卡片（名称与简介取自已注册的预设名册 `remote.agentPresets.list`）；
  * - `BasicEditor`「基础配置」：占位，一句话说明将来放什么；
  * - `ConfigPage` 外壳：标题、说明、页签栏（多于一个编辑器时才画）；
- * - `Tip`：轻提示气泡（悬停 / 聚焦弹一句话，可选只在截断时弹）。
+ * - `Tip`：轻提示气泡（悬停 / 聚焦弹一句话，可选只在截断时弹）；
+ * - `Select`：下拉选择（按钮 + portal 菜单，menuitemradio 语义）。
  *
  * 入口三处，都读写官方 configForms 活表单（volatile 设置通道）：
  * - `plugins.bundle.config`（key = 包名）：插件页的配置卡片——点插件行进入后、
@@ -385,13 +386,6 @@ window.__ModuleLoader__.load({
       },
       invocationRow: { display: 'flex', alignItems: 'center', gap: 8 },
       invocationLabel: { flex: 'none', fontSize: 12, lineHeight: '16px', color: 'var(--dsw-alias-label-secondary, inherit)' },
-      invocationSelect: {
-        flex: 1, minWidth: 0, height: 28, boxSizing: 'border-box', padding: '0 6px', cursor: 'pointer',
-        fontFamily: 'inherit', fontSize: 12, color: 'var(--dsw-alias-label-primary, inherit)',
-        background: 'var(--dsw-alias-bg-layer-3, transparent)',
-        border: '0.5px solid var(--dsw-alias-border-l3, rgba(128,128,128,.4))',
-        borderRadius: 'var(--dsw-radius-md, 8px)',
-      },
       // 卡片里的简介：至多两行，超出省略（全文在悬停提示里）
       skillDesc: { margin: 0, fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-secondary, inherit)' },
       // 按行数裁（旧内核退化为不裁，文字完整）
@@ -448,6 +442,21 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
 .yak-tabLabel{position:relative}
 .yak-tabLabel[data-marked]::after{content:"";position:absolute;top:50%;left:100%;width:6px;height:6px;margin:-3px 0 0 6px;border-radius:50%;background:currentColor}
 @media (prefers-reduced-motion:reduce){.yak-tabs[data-pill]::before,.yak-tab{transition:none}}
+/* 调用方下拉（画法对照 WeSelect / 会话模型选择器）：按钮触发器 + portal 菜单 */
+.yak-selBtn{display:flex;align-items:center;gap:6px;flex:1 1 0;min-width:0;height:28px;box-sizing:border-box;padding:0 8px;font-family:inherit;font-size:12px;line-height:16px;text-align:left;color:var(--dsw-alias-label-primary,inherit);background:var(--dsw-alias-bg-layer-3,transparent);border:0.5px solid var(--dsw-alias-border-l3,rgba(128,128,128,.4));border-radius:var(--dsw-radius-md,8px);cursor:pointer}
+.yak-selBtn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.12))}
+.yak-selBtn:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.yak-selBtn:disabled{cursor:default}
+.yak-selLabel{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.yak-selCaret{flex:none;transition:transform .12s}
+.yak-selBtn[data-open] .yak-selCaret{transform:rotate(180deg)}
+.yak-selMenu{position:fixed;z-index:70;box-sizing:border-box;display:flex;flex-direction:column;min-width:0;max-height:200px;overflow-y:auto;padding:4px;border-radius:var(--dsw-radius-md,8px);background-color:${MENU_FILL};background-image:${MENU_FILL_3};box-shadow:0 4px 16px #14141326;outline:none}
+.yak-selItem{display:flex;align-items:center;gap:6px;box-sizing:border-box;min-height:26px;padding:3px 8px;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;font-family:inherit;font-size:12px;line-height:16px;text-align:left;color:var(--dsw-alias-label-primary,inherit);cursor:pointer}
+.yak-selItem:focus-visible{outline:none;background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.15))}
+.yak-selItem[data-checked]{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 12%,transparent);color:var(--dsw-alias-brand-primary)}
+.yak-selCheck{flex:none;display:grid;place-items:center;width:12px}
+@media (prefers-reduced-motion:reduce){.yak-selCaret{transition:none}}
+@media (forced-colors:active){.yak-selMenu{outline:1px solid CanvasText}.yak-selItem[data-checked]{outline:1px solid Highlight}}
 /* 轻提示气泡：深色底反色字，随主题反转；portal 到 body，fixed 定位（见 Tip） */
 .yak-tip{position:fixed;z-index:60;max-width:320px;padding:4px 10px;border-radius:var(--dsw-radius-sm,8px);background:var(--dsw-alias-label-primary,#333);color:var(--dsw-alias-bg-layer-3,#fff);font-size:11px;line-height:1.45;text-align:left;box-shadow:0 2px 8px #14141333;overflow-wrap:anywhere}
 .yak-tipArrow{position:absolute;background:inherit}
@@ -1590,6 +1599,98 @@ body[data-ds-dark-theme] .yak-switchBox:checked+.yak-switchTrack{background:colo
     }
 
     /**
+     * 下拉选择（画法对照 WeSelect）：按钮触发器 + portal 到 body 的菜单，底部优先、
+     * 放不下翻到上方；打开时焦点落在选中项，方向键在项间移动，Home / End 跳两端，
+     * Tab / Escape 关闭并把焦点还给触发器，点到别处关闭，滚动 / 缩放跟随重算。
+     * 项是 menuitemradio（选中项带对勾），当前值随 data-value 由触发器的 aria 之外
+     * 的 data-mode 带出（测试与读屏都拿得到）。
+     */
+    function Select({ 'aria-label': ariaLabel, value, disabled, describedBy, options, onChange }) {
+      const [open, setOpen] = useState(false)
+      const [pos, setPos] = useState(null)
+      const btnRef = useRef(null)
+      const menuRef = useRef(null)
+      const id = `yushe-agent-kit-sel-${useId().replaceAll(':', '')}`
+      const selected = options.find(option => option.value === value) ?? options[0]
+      const place = () => {
+        const btn = btnRef.current
+        const menu = menuRef.current
+        if (btn === null || menu === null) return
+        const rect = btn.getBoundingClientRect()
+        const width = menu.offsetWidth
+        const height = menu.offsetHeight
+        const vw = window.innerWidth
+        const vh = window.innerHeight
+        const left = Math.min(Math.max(rect.left, 6), Math.max(6, vw - width - 6))
+        const top = rect.bottom + height + 4 <= vh || rect.top - height - 4 < 6 ? Math.min(rect.bottom + 4, Math.max(6, vh - height - 6)) : Math.max(6, rect.top - height - 4)
+        setPos(prev => (prev !== null && prev.left === left && prev.top === top && prev.width === rect.width ? prev : { left, top, width: rect.width }))
+      }
+      useLayoutEffect(() => {
+        if (!open) return
+        place()
+        const items = Array.from(menuRef.current?.querySelectorAll('[role="menuitemradio"]') ?? [])
+        ;(items.find(item => item.getAttribute('data-value') === value) ?? items[0])?.focus()
+      })
+      useEffect(() => {
+        if (!open) return undefined
+        const follow = () => place()
+        window.addEventListener('scroll', follow, { capture: true, passive: true })
+        window.addEventListener('resize', follow)
+        const onDown = event => {
+          if (btnRef.current?.contains(event.target) || menuRef.current?.contains(event.target)) return
+          setOpen(false)
+        }
+        window.addEventListener('mousedown', onDown, { capture: true })
+        return () => {
+          window.removeEventListener('scroll', follow, { capture: true })
+          window.removeEventListener('resize', follow)
+          window.removeEventListener('mousedown', onDown, { capture: true })
+        }
+      }, [open])
+      useEffect(() => { if (disabled) setOpen(false) }, [disabled])
+      const close = () => { setOpen(false); btnRef.current?.focus({ preventScroll: true }) }
+      const focusItem = offset => {
+        const items = Array.from(menuRef.current?.querySelectorAll('[role="menuitemradio"]') ?? [])
+        const current = items.indexOf(document.activeElement)
+        const next = items[(current + offset + items.length) % items.length] ?? items[0]
+        next?.focus()
+      }
+      const onMenuKeyDown = event => {
+        if (event.key === 'ArrowDown') { event.preventDefault(); focusItem(1) }
+        else if (event.key === 'ArrowUp') { event.preventDefault(); focusItem(-1) }
+        else if (event.key === 'Home') { event.preventDefault(); menuRef.current?.querySelector('[role="menuitemradio"]')?.focus() }
+        else if (event.key === 'End') { event.preventDefault(); const items = Array.from(menuRef.current?.querySelectorAll('[role="menuitemradio"]') ?? []); items.at(-1)?.focus() }
+        else if (event.key === 'Escape') { event.preventDefault(); close() }
+        else if (event.key === 'Tab') { setOpen(false); btnRef.current?.focus({ preventScroll: true }) }
+      }
+      return h(React.Fragment, null,
+        h('button', {
+          ref: btnRef, type: 'button', className: 'yak-selBtn', disabled, 'data-open': open ? 'true' : undefined,
+          'data-mode': value, 'aria-haspopup': 'menu', 'aria-expanded': open, 'aria-controls': open ? id : undefined,
+          'aria-label': ariaLabel, 'aria-describedby': describedBy,
+          onClick: () => setOpen(current => !current),
+          onKeyDown: event => { if (['ArrowDown', 'ArrowUp', 'Home', 'End', 'Escape'].includes(event.key)) { event.preventDefault(); event.key === 'Escape' ? setOpen(false) : setOpen(true) } },
+        },
+          h('span', { className: 'yak-selLabel' }, selected?.label ?? value),
+          h('span', { className: 'yak-selCaret', 'aria-hidden': true }, '▾')),
+        open ? createPortal(
+          h('div', {
+            ref: menuRef, id, role: 'menu', 'aria-label': ariaLabel, tabIndex: -1, className: 'yak-selMenu',
+            style: pos === null ? { visibility: 'hidden' } : { left: pos.left, top: pos.top, minWidth: pos.width },
+            onKeyDown: onMenuKeyDown,
+          },
+            options.map(option => h('button', {
+              key: option.value, type: 'button', role: 'menuitemradio', tabIndex: -1, className: 'yak-selItem',
+              'data-value': option.value, 'aria-checked': option.value === value,
+              onClick: () => { onChange(option.value); setOpen(false); btnRef.current?.focus({ preventScroll: true }) },
+            },
+              h('span', { className: 'yak-selCheck', 'aria-hidden': true }, option.value === value ? CHECK_ICON : null),
+              h('span', { className: 'yak-selLabel' }, option.label)))),
+          document.body) : null,
+      )
+    }
+
+    /**
      * 「技能配置」：一个技能一张卡片，流式排布（放得下几张排几张，同一行
      * 等高）；卡内是技能名 + 启用开关、简介（至多两行，悬停看全文）、两种
      * 调用方式（模型可调用 / 用户可调用）。改一下存一下（见自动保存）。
@@ -1688,13 +1789,13 @@ body[data-ds-dark-theme] .yak-switchBox:checked+.yak-switchTrack{background:colo
                   h('p', { style: { ...css.skillDesc, ...css.clamp2 }, className: 'yak-skillDesc', 'data-yak-overflow': true }, skill.description))
               : null,
             h('div', { style: line.enabled ? css.invocation : { ...css.invocation, ...DIM } },
-              h('label', { style: css.invocationRow },
+              h('span', { style: css.invocationRow },
                 h('span', { style: css.invocationLabel }, t('invocationLabel')),
-                h('select', {
-                  style: css.invocationSelect, value: mode, disabled: locked,
-                  'aria-label': `${skill.name} ${t('invocationLabel')}`, 'aria-describedby': describedBy,
-                  onChange: e => setMode(skill, e.target.value),
-                }, OFFERED_MODES(mode).map(([value, ..._]) => h('option', { key: value, value }, t(`opt${value[0].toUpperCase()}${value.slice(1)}`))))),
+                h(Select, {
+                  'aria-label': `${skill.name} ${t('invocationLabel')}`, value: mode, disabled: locked, describedBy,
+                  options: OFFERED_MODES(mode).map(([option]) => ({ value: option, label: t(`opt${option[0].toUpperCase()}${option.slice(1)}`) })),
+                  onChange: picked => setMode(skill, picked),
+                })),
             note)),
         )
       }
