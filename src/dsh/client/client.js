@@ -78,7 +78,7 @@ window.__ModuleLoader__.load({
         sectionDesc: '技能与 Agent 预设的配置。改动自动保存，保存后即时生效。',
         configTitle: '套件配置',
         cardDesc: '技能与 Agent 预设的套件配置，改动自动保存、即时生效。下方与套件同名的组件只承载这份配置，本身没有设置项。',
-        summarySkills: '套件自带技能的开关与调用方式',
+        summarySkills: '套件自带技能的开关与调用方',
         summaryPresets: '通用 subagent 与各领域 Agent 的模型路由',
         tabBasic: '基础配置',
         tabSkills: '技能配置',
@@ -132,7 +132,7 @@ window.__ModuleLoader__.load({
         noMatchSkills: '没有匹配的技能，换个关键词试试',
         skillEnabledHint: '关闭后模型看不到这个技能，也不能用 / 调用',
         modelInvocable: '模型可调用',
-        invocationLabel: '调用方式',
+        invocationLabel: '调用方',
         optAll: '全部',
         optModel: '仅模型',
         optUser: '仅用户',
@@ -1645,12 +1645,16 @@ body[data-ds-dark-theme] .yak-switchBox:checked+.yak-switchTrack{background:colo
       // （关掉的技能谈不上从哪里调用：下拉跟着变灰）；加载不了的技能只说明原因。
       // 说明不只靠悬停提示：关掉时、不开放调用时，卡片上一枚小标签，
       // 开关与下拉经 aria-describedby 指向那句全文（id 只给页面上确实画出来的那一句）
+      // 三个可选项：全部 / 仅模型 / 仅用户。「不开放调用」（两个布尔都关）不作为
+      // 可选目标——效果与关掉「启用」几乎重合（都让技能不出现），只在旧配置里
+      // 已经是两关时作为当前值显示出来，选中其它选项即离开这一态
       const INVOCATION_MODES = [
         ['all', line => line.modelInvocable && line.userInvocable],
         ['model', line => line.modelInvocable && !line.userInvocable],
         ['user', line => !line.modelInvocable && line.userInvocable],
         ['neither', line => !line.modelInvocable && !line.userInvocable],
       ]
+      const OFFERED_MODES = mode => mode === 'neither' ? INVOCATION_MODES : INVOCATION_MODES.slice(0, 3)
       const setMode = (skill, mode) => edit('skills', source, (current => ({ items: withSkillLine(current.items, skill.name, (line => ({
         ...line,
         modelInvocable: mode === 'all' || mode === 'model',
@@ -1690,7 +1694,7 @@ body[data-ds-dark-theme] .yak-switchBox:checked+.yak-switchTrack{background:colo
                   style: css.invocationSelect, value: mode, disabled: locked,
                   'aria-label': `${skill.name} ${t('invocationLabel')}`, 'aria-describedby': describedBy,
                   onChange: e => setMode(skill, e.target.value),
-                }, INVOCATION_MODES.map(([value, ..._]) => h('option', { key: value, value }, t(`opt${value[0].toUpperCase()}${value.slice(1)}`))))),
+                }, OFFERED_MODES(mode).map(([value, ..._]) => h('option', { key: value, value }, t(`opt${value[0].toUpperCase()}${value.slice(1)}`))))),
             note)),
         )
       }
