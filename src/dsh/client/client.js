@@ -372,9 +372,11 @@ window.__ModuleLoader__.load({
         fontSize: 13, fontWeight: 500, lineHeight: '20px', letterSpacing: '0.01em', overflowWrap: 'anywhere',
         color: 'var(--dsw-alias-label-primary, inherit)',
       },
-      // 技能的两种调用方式：一行里并排，窄卡片自动换行；压在卡片底部
-      invocation: { display: 'flex', alignItems: 'center', gap: '4px 16px', flexWrap: 'wrap', marginTop: 'auto' },
-      toggleLabel: { display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--dsw-alias-label-secondary, inherit)', cursor: 'pointer' },
+      // 技能的两种调用方式：上下两行、一条虚线隔开，压在卡片底部；开关样式见 .yak-switch
+      invocation: {
+        display: 'grid', gap: 8, marginTop: 'auto', paddingTop: 10,
+        borderTop: '1px dashed var(--dsw-alias-border-l3, rgba(128,128,128,.25))',
+      },
       // 卡片里的简介：至多两行，超出省略（全文在悬停提示里）
       skillDesc: { margin: 0, fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-secondary, inherit)' },
       // 按行数裁（旧内核退化为不裁，文字完整）
@@ -431,6 +433,18 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
 .yak-tabLabel{position:relative}
 .yak-tabLabel[data-marked]::after{content:"";position:absolute;top:50%;left:100%;width:6px;height:6px;margin:-3px 0 0 6px;border-radius:50%;background:currentColor}
 @media (prefers-reduced-motion:reduce){.yak-tabs[data-pill]::before,.yak-tab{transition:none}}
+/* 开关：input 视觉上隐掉（sr-only，仍可聚焦），轨道 + 圆点画开关；文字在右侧 12px 次要色 */
+.yak-switch{display:inline-flex;align-items:center;gap:8px;font-size:12px;line-height:16px;color:var(--dsw-alias-label-secondary);cursor:pointer}
+.yak-switchBox{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.yak-switchTrack{position:relative;flex:none;width:32px;height:18px;border-radius:9px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 16%,transparent);transition:background-color .15s}
+.yak-switchTrack::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #14141333;transition:transform .15s}
+.yak-switchBox:checked+.yak-switchTrack{background:var(--dsw-alias-brand-primary)}
+.yak-switchBox:checked+.yak-switchTrack::after{transform:translateX(14px)}
+.yak-switchBox:disabled+.yak-switchTrack{opacity:.45}
+.yak-switchBox:focus-visible+.yak-switchTrack{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+body[data-ds-dark-theme] .yak-switchBox:checked+.yak-switchTrack{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 85%,#fff)}
+@media (forced-colors:active){.yak-switchTrack{outline:1px solid ButtonText}.yak-switchTrack::after{background:ButtonText}}
+@media (prefers-reduced-motion:reduce){.yak-switchTrack,.yak-switchTrack::after{transition:none}}
 .yak-search{font-size:12px}
 .yak-search::placeholder{color:var(--dsw-alias-label-caption,var(--dsw-alias-label-tertiary,inherit))}
 .yak-search:focus{outline:none}
@@ -1495,12 +1509,13 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
       // 值现在就取出来（见下）：修改是个纯函数，重试 / 重算时会重新落到最新值上
       const setLine = (skill, field, value) => edit('skills', source,
         (current => ({ items: withSkillLine(current.items, skill.name, (line => ({ ...line, [field]: value }))) })))
-      // 带文字的开关：点文字也能拨
-      const toggle = (skill, text, title, checked, disabled, field, describedBy) => h('label', { style: css.toggleLabel, title },
+      // 开关（.yak-switch）：点文字也能拨；input 隐掉但焦点落在轨道上
+      const toggle = (skill, text, title, checked, disabled, field, describedBy) => h('label', { className: 'yak-switch', title },
         h('input', {
-          type: 'checkbox', checked, disabled, 'aria-label': `${skill.name} ${text}`,
+          type: 'checkbox', className: 'yak-switchBox', checked, disabled, 'aria-label': `${skill.name} ${text}`,
           'aria-describedby': describedBy, onChange: e => setLine(skill, field, e.target.checked),
         }),
+        h('span', { className: 'yak-switchTrack', 'aria-hidden': true }),
         text)
       // 一个技能一张卡片：名称 + 启用开关，简介，两种调用方式（关掉的技能谈不上
       // 从哪里调用：两个调用开关跟着变灰）；加载不了的技能只说明原因。
