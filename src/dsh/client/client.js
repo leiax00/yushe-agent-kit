@@ -4,8 +4,8 @@
  *
  * - `settings.section`（id = 行 id）：设置面板里的 kit 顶级导航节，读写走
  *   官方 configForms 服务（volatile 设置通道，pet 同款）。
- * - `plugins.row.config`（key = 包名#行 id）：配置中心行"配置"按钮打开的
- *   行配置页，同样订阅 configForms 活表单。
+ * - `plugins.row.config`（key = 包名#行 id）：配置中心行与预设行"配置"按钮
+ *   打开的行配置页（同一份配置），同样订阅 configForms 活表单。
  * - `plugins.bundle.config`（key = 包名）：插件详情页卡片，读写走宿主半自
  *   建的 `/yushe-agent-kit/config` route（POST 经 configEditor 官方写通道，
  *   modsearch 同款）；仅 route 探测成功后挂载。
@@ -37,8 +37,11 @@ window.__ModuleLoader__.load({
     const BUNDLE_NAME = '@leiax00/yushe-agent-kit'
     /** 配置中心行（包根行）的行 id，也是 settings 的 namespace。 */
     const CONFIG_ROW_ID = 'yushe-agent-kit'
-    /** 行级配置座位 key：`<包名>#<行 id>`。 */
+    /** 行级配置座位 key：`<包名>#<行 id>`。配置中心行与预设行的"配置"按钮
+     *  打开同一份统一配置（模型路由本来就是给预设用的）。 */
     const ROW_KEY = `${BUNDLE_NAME}#${CONFIG_ROW_ID}`
+    const PRESETS_ROW_KEY = `${BUNDLE_NAME}#yushe-agent-kit-presets`
+    const ROW_KEYS = [ROW_KEY, PRESETS_ROW_KEY]
     /** 宿主半自建 route：GET 读当前配置，POST 经 configEditor 写回。 */
     const ROUTE = '/yushe-agent-kit/config'
     /** locale 词典 namespace。 */
@@ -1235,15 +1238,15 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
         : h(RowPage, props)
     }
 
-    /** B 通道：行配置页（row 座位）。宿主未给出该行的 form（行未激活或
-     *  namespace 未被服务）时为不可用；数据订阅 configForms 活表单——
-     *  页面注入的 state 只是渲染时的一帧，保存后不会自己更新。 */
+    /** B 通道：行配置页（row 座位），配置中心行与预设行共用。数据订阅
+     *  configForms 活表单（pet 模式）——页面注入的 state 只是渲染时的一帧，
+     *  保存后不会自己更新。配置中心行未激活时它的 namespace 不被服务，表单
+     *  自己就是"不可用"，页面据此显示不可用；激活后自动就绪。 */
     function RowPage(props) {
       const t = props.t ?? (key => key)
-      const form = props.form === undefined ? undefined : props.live
-      const snapshot = useForm(props.live)
-      const served = props.form !== undefined
-      const { section, loading, writable } = fromSnapshot(served ? snapshot : { status: 'unavailable', writable: false })
+      const form = props.live
+      const snapshot = useForm(form)
+      const { section, loading, writable } = fromSnapshot(snapshot)
 
       const save = useCallback(async draft => await form.mutate(routeOps(draft), snapshot.revision), [form, snapshot.revision])
 
@@ -1300,17 +1303,19 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
           }
           const t = key => DICTS[lang()]?.[key] ?? key
 
-          // B + C 通道：配置中心行的行配置页与设置面板的 kit 节。两者都
-          // 读写 configForms 活表单（pet 模式）：行未激活时显示不可用，
-          // 激活后自动就绪。
+          // B + C 通道：行配置页（配置中心行、预设行各一个"配置"按钮，同一份
+          // 配置）与设置面板的 kit 节。三者都读写 configForms 活表单（pet
+          // 模式）：配置中心行未激活时显示不可用，激活后自动就绪。
           ctx.inject(['configForms'], (formsScope) => {
             try {
               const form = formsScope.configForms.get(CONFIG_ROW_ID)
               slots.inject('plugins.row.config', function* () {
-                yield slots.register(
-                  { name: 'plugins.row.config', key: ROW_KEY, locale: NS },
-                  props => h(RowPanel, { ...props, live: form, t }),
-                )
+                for (const key of ROW_KEYS) {
+                  yield slots.register(
+                    { name: 'plugins.row.config', key, locale: NS },
+                    props => h(RowPanel, { ...props, live: form, t }),
+                  )
+                }
               })
               slots.inject('settings.section', function* () {
                 yield slots.register({
