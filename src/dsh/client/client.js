@@ -10,18 +10,22 @@
  * - `ConfigPage` 外壳：标题、说明、页签栏（多于一个编辑器时才画）；每个
  *   编辑器自带保存栏。
  *
- * 入口都是 `plugins.row.config` 座位（key = 包名#行 id），读写官方 configForms
- * 活表单（volatile 设置通道）：
- * - 配置中心行与设置面板的「语枢套件」节：两个页签都有；
- * - 技能行 / 预设行的「配置」按钮：只有各自那一页，不画页签栏（页面自己已经
- *   画了标题与描述，面板里不再重复）。
+ * 入口三处，都读写官方 configForms 活表单（volatile 设置通道）：
+ * - `plugins.bundle.config`（key = 包名）：插件页的配置卡片——点插件行进入后、
+ *   组件列表之上，带页签的两页，是套件整体的配置（`BundlePanel`）；
+ * - `plugins.row.config`（key = 包名#行 id）：技能行 / 预设行的「配置」按钮，
+ *   只有各自那一页，不画页签栏（页面自己已经画了标题与描述，面板里不再重复）；
+ * - 设置面板的「语枢套件」节：两个页签都有。
+ * 与套件同名的配置中心行不注册行配置页：它没有「配置」按钮，也就没有详情页
+ * （在插件管理器里，套件的配置入口只在插件页的卡片里；各组件行各有一页）。
  * 保存即热更新：配置中心行广播新快照，预设行按新路由重新注册，技能行让技能
  * 注册表重新发现目录。
  *
- * 草稿、筛选词与保存状态归页面外壳（只挂载当前页签的编辑器）：切页签不丢，
- * 重新挂载则清零；未保存的修改按节在各入口间共享。编辑期间这一页的配置在
- * 别处被改过、或保存被拒后宿主重读时，草稿不作废——保存栏明示冲突，由用户
- * 选择放弃还是按自己的修改保存。
+ * 未保存的草稿按节在各入口间共享（插件页卡片、组件行页、设置面板看到的是
+ * 同一份修改）；筛选词与保存反馈归各个页面外壳（只挂载当前页签的编辑器）：
+ * 切页签不丢，离开页面（重新挂载）即清零。保存进行中，这一节的所有入口一起
+ * 锁定。编辑期间这一页的配置在别处被改过、或保存被拒后宿主重读时，草稿不作
+ * 废——保存栏明示冲突，由用户选择放弃还是按自己的修改保存。
  *
  * 技能清单（名称、简介、哪个加载不了）没有对应的宿主 remote，走宿主半自建的
  * 只读 route `/yushe-agent-kit/catalog`；设置本身不经它写。模型下拉与对话里
@@ -46,15 +50,18 @@ window.__ModuleLoader__.load({
 
     /** 本 bundle 的 npm 包名：行配置座位 key 的前缀。 */
     const BUNDLE_NAME = '@leiax00/yushe-agent-kit'
-    /** 配置中心行（包根行）的行 id，也是 settings 的 namespace。 */
+    /** 配置中心行（包根行）的行 id，也是 settings 的 namespace。它只承载配置
+     *  与浏览器半，自己没有配置入口：套件整体的配置在插件页的卡片里。 */
     const CONFIG_ROW_ID = 'yushe-agent-kit'
-    /** 有配置页的三个行：各自的「配置」按钮打开哪些编辑器（顺序即页签
-     *  顺序），`summary` 是该行缺描述时的一句简介。规则行没有设置项，不在此列。 */
+    /** 有「配置」按钮的两个组件行：技能行、预设行，各自打开哪些编辑器（只有
+     *  一个，不画页签栏），`summary` 是该行缺描述时的一句简介。规则行没有
+     *  设置项，不在此列。 */
     const ROWS = [
-      { id: CONFIG_ROW_ID, panels: ['skills', 'presets'], summary: 'summaryKit' },
       { id: 'yushe-agent-kit-skills', panels: ['skills'], summary: 'summarySkills' },
       { id: 'yushe-agent-kit-presets', panels: ['presets'], summary: 'summaryPresets' },
     ]
+    /** 插件页卡片（套件整体的配置）放哪些编辑器：顺序即页签顺序。 */
+    const KIT_PANELS = ['skills', 'presets']
     /** 宿主半自建的只读 route：套件自带的技能清单。 */
     const CATALOG_ROUTE = '/yushe-agent-kit/catalog'
     /** locale 词典 namespace。 */
@@ -68,7 +75,8 @@ window.__ModuleLoader__.load({
         settingsNav: '语枢套件',
         sectionTitle: '语枢套件',
         sectionDesc: '技能与 Agent 预设的配置。修改后点「保存」，保存后即时生效。',
-        summaryKit: '技能与 Agent 预设的配置',
+        configTitle: '套件配置',
+        cardDesc: '技能与 Agent 预设的套件配置，每个页签单独保存，保存后即时生效。下方与套件同名的组件只承载这份配置，本身没有设置项。',
         summarySkills: '套件自带技能的开关与调用方式',
         summaryPresets: '通用 subagent 与各领域 Agent 的模型路由',
         tabSkills: '技能配置',
@@ -139,22 +147,24 @@ window.__ModuleLoader__.load({
         conflict: '配置已在别处修改过了：下面显示的是你当时的修改。可以放弃它，或按你的修改保存（会覆盖别处对这一页的修改）。',
         discardMine: '放弃我的修改',
         keepMine: '按我的修改保存',
+        discarded: '已放弃未保存的修改，回到当前已保存的配置',
         loading: '正在读取配置…',
         readonly: '当前配置只读（宿主未开放写入）',
-        unavailable: '套件配置暂不可用：请在「插件」里确认「语枢套件」已启用',
+        unavailable: '套件配置暂不可用：承载它的组件「语枢套件」未启用或尚未就绪，可在「插件」里查看它的状态',
       },
       en: {
-        settingsNav: 'Yushe kit',
-        sectionTitle: 'Yushe kit',
+        settingsNav: 'Yushe agent kit',
+        sectionTitle: 'Yushe agent kit',
         sectionDesc: 'Skills and agent presets. Edit, then save; saves go live immediately.',
-        summaryKit: 'Skills and agent presets',
+        configTitle: 'Kit configuration',
+        cardDesc: 'Kit-wide skills and agent presets; each tab saves on its own and goes live at once. The component below that carries the kit\'s own name only holds this configuration and has no settings of its own.',
         summarySkills: 'Which shipped skills are on, and who may invoke them',
         summaryPresets: 'Model routes of the generic subagent and each domain agent',
         tabSkills: 'Skills',
         tabPresets: 'Agent presets',
 
         // ---- Agent presets
-        noRoutes: 'No domain lines',
+        noRoutes: 'No domain agents configured',
         fallback: 'Generic default',
         fallbackHint: 'Used by the generic subagent unless it picks a model itself',
         agents: 'Domain agents',
@@ -218,9 +228,10 @@ window.__ModuleLoader__.load({
         conflict: 'The configuration changed elsewhere. What you see is your own edit: discard it, or save it over the change to this page.',
         discardMine: 'Discard my edits',
         keepMine: 'Save my edits',
+        discarded: 'Unsaved edits discarded; back to the configuration as saved',
         loading: 'Loading configuration…',
         readonly: 'Configuration is read-only (host refused writes)',
-        unavailable: 'Kit configuration is unavailable: check that Yushe kit is enabled under Plugins',
+        unavailable: 'Kit configuration is unavailable: the component named after the kit, which holds it, is off or not ready yet (see its state under Plugins)',
       },
     }
 
@@ -234,6 +245,8 @@ window.__ModuleLoader__.load({
     const css = {
       panel: { display: 'grid', gap: 12, padding: '4px 0', maxWidth: 720 },
       title: { margin: 0, fontSize: 18, fontWeight: 600, color: 'var(--dsw-alias-label-primary, inherit)' },
+      // 插件页卡片的小标题：与该页各节的小标题同一规格（h4，14px / 20px / 500）
+      sectionTitle: { margin: 0, fontSize: 14, lineHeight: '20px', fontWeight: 500, color: 'var(--dsw-alias-label-primary, inherit)' },
       desc: { margin: 0, fontSize: 13, lineHeight: 1.6, color: 'var(--dsw-alias-label-tertiary, inherit)' },
       block: { display: 'grid', gap: 8, padding: '12px 0' },
       tabBody: { display: 'grid', gap: 12 },
@@ -547,6 +560,12 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
       return base !== null && kept !== undefined && !equalOf(key)(base, kept.draft)
     }
     const IDLE_STATUS = { kind: 'idle' }
+    /**
+     * 正在保存的节（各入口共用）。保存进行中锁定这一节的所有入口：草稿是共享
+     * 的，若只在发起保存的那个入口上锁，用户可以在请求返回前换一个入口接着改
+     * 同一节，保存成功后那次回写会把后来的修改清掉。
+     */
+    const savingKeys = new Set()
 
     /**
      * 一个配置节的草稿与保存状态。
@@ -560,9 +579,14 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
      * 不作废：照常显示用户当时的修改，只是标成 `stale`——保存栏说明发生了冲突，
      * 由用户选择放弃还是按自己的修改保存。服务端值追上草稿（别处保存了同样的
      * 内容）时草稿才功成身退。
+     *
+     * `saving` 按节共享（见 `savingKeys`），`status`（已保存 / 被拒 / 失败的反馈）
+     * 归发起保存的那个页面。保存成功只撤掉这次提交的那一份草稿：万一草稿在
+     * 保存期间又被改过（入口都锁着，正常到不了这一步），后来的修改留着。
      */
     function useDraft(key, base, save, payloadOf, status, setStatus) {
       useDraftVersion()
+      const saving = savingKeys.has(key)
       const kept = base === null ? undefined : drafts.get(key)
       const view = base === null ? null : (kept ?? { base, draft: base })
       const stale = kept !== undefined && !equalOf(key)(kept.base, base)
@@ -577,6 +601,7 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
       }, [key, base])
 
       const patch = useCallback(change => {
+        if (savingKeys.has(key)) return
         setStatus(IDLE_STATUS)
         const current = (base !== null && drafts.get(key)) || { base, draft: base }
         const next = { base: current.base, draft: change(current.draft) }
@@ -586,63 +611,97 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
       }, [key, base, setStatus])
 
       // 保存进行中锁定编辑（此时的新输入会被保存后的回写覆盖）；只读另算
-      const saving = status.kind === 'saving'
       const commit = useCallback(async () => {
-        if (view === null || !dirty || saving) return
+        if (view === null || !dirty || savingKeys.has(key)) return
+        const record = drafts.get(key)
+        savingKeys.add(key)
+        notifyDrafts()
         setStatus({ kind: 'saving' })
         try {
           const ok = await save(payloadOf(view.draft))
-          if (ok) {
+          if (ok && drafts.get(key) === record) {
             drafts.delete(key)
             notifyDrafts()
           }
           setStatus(ok ? { kind: 'saved' } : { kind: 'rejected' })
         } catch (error) {
           setStatus({ kind: 'error', message: error instanceof Error ? error.message : String(error) })
+        } finally {
+          savingKeys.delete(key)
+          notifyDrafts()
         }
-      }, [save, payloadOf, dirty, view, saving, setStatus])
-      /** 放弃我的修改：回到服务端当前值。 */
+      }, [save, payloadOf, dirty, view, setStatus])
+      /** 放弃我的修改：回到服务端当前值（保存栏说一声，焦点落到那一行上）。 */
       const discard = useCallback(() => {
-        setStatus(IDLE_STATUS)
         drafts.delete(key)
         notifyDrafts()
+        setStatus({ kind: 'discarded' })
       }, [key, setStatus])
 
       return { view, patch, dirty, saving, commit, stale, discard }
     }
 
     /**
-     * 保存栏。状态行的顺序：保存中不重复按钮文字 → 冲突（服务端值在编辑期间变了，
-     * 此时另给「放弃 / 按我的修改保存」两个选择，主保存按钮让位）→ 被拒绝 / 失败
-     * （下一次编辑即清掉）→ 拦截原因（未填全等）→ 有未保存的修改 → 已保存（服务端
-     * 若没回到草稿的值，脏状态优先）。
+     * 保存栏。冲突单占一行（服务端值在编辑期间变了：说明发生了什么，另给
+     * 「放弃 / 按我的修改保存」两个选择，主保存按钮让位），不再盖住别的信息——
+     * 它下面照常显示此刻的拦截原因（未填全等），以及「按我的修改保存」自己的
+     * 失败反馈；主保存被拒后随即出现的冲突由冲突说明交代，不重复一句"被拒绝"。
+     * 其余顺序：保存中不重复按钮文字 → 被拒绝 / 失败（下一次编辑即清掉）→ 拦截
+     * 原因 → 有未保存的修改 → 已保存 / 已放弃（服务端若没回到草稿的值，脏状态
+     * 优先）。两个冲突操作点完自己就卸载了：焦点落到状态行（说明结果的那一行）。
+     * `saving` 按节共享：别的入口正在保存这一节时，这里的按钮同样让位。
      */
-    function SaveBar({ t, commit, discard, dirty, stale, blocked, blockedLine, writable, status, savedText }) {
+    function SaveBar({ t, commit, discard, dirty, stale, blocked, blockedLine, writable, saving, status, savedText }) {
       const conflict = stale && dirty
-      const line = status.kind === 'saving' ? ''
-        : conflict ? t('conflict')
-          : status.kind === 'rejected' ? t('saveRejected')
-            : status.kind === 'error' ? t('saveFailed') + status.message
-              : blocked ? blockedLine
-                : dirty ? t('dirtyHint')
-                  : status.kind === 'saved' ? savedText : ''
-      const alert = status.kind === 'rejected' || status.kind === 'error' || blocked || conflict
-      const disabled = !dirty || blocked || stale || writable === false || status.kind === 'saving'
+      /** 这次提交是不是「按我的修改保存」发起的（它的失败要单独说）。 */
+      const [fromKeepMine, setFromKeepMine] = useState(false)
+      /** 冲突操作之后把焦点交给状态行。 */
+      const [focusStatus, setFocusStatus] = useState(false)
+      const statusRef = useRef(null)
+      useEffect(() => {
+        if (!focusStatus || statusRef.current === null) return
+        statusRef.current.focus()
+        setFocusStatus(false)
+      })
+      const failure = status.kind === 'rejected' ? t('saveRejected')
+        : status.kind === 'error' ? t('saveFailed') + status.message : ''
+      let line = ''
+      let lineAlert = false
+      if (!saving) {
+        if (failure !== '' && (!conflict || fromKeepMine)) {
+          line = failure
+          lineAlert = true
+        } else if (blocked) {
+          line = blockedLine
+          lineAlert = true
+        } else if (dirty) line = conflict ? '' : t('dirtyHint')
+        else if (status.kind === 'saved') line = savedText
+        else if (status.kind === 'discarded') line = t('discarded')
+      }
+      const disabled = !dirty || blocked || stale || writable === false || saving
       return h('div', { style: css.actions },
         h('button', {
           type: 'button',
           style: disabled ? { ...css.saveBtn, ...DIM, cursor: 'default' } : css.saveBtn,
           disabled,
-          onClick: commit,
-        }, status.kind === 'saving' ? t('saving') : t('save')),
+          onClick: () => { setFromKeepMine(false); commit() },
+        }, saving ? t('saving') : t('save')),
         writable === false ? statusLine(t('readonly'), css.status, 'status') : null,
         conflict ? h('span', { style: css.row },
-          h('button', { type: 'button', style: css.linkBtn, onClick: discard }, t('discardMine')),
+          h('button', {
+            type: 'button', style: css.linkBtn,
+            onClick: () => { discard(); setFocusStatus(true) },
+          }, t('discardMine')),
           h('button', {
             type: 'button', style: { ...css.linkBtn, fontWeight: 600 },
-            disabled: blocked || writable === false || status.kind === 'saving', onClick: commit,
+            disabled: blocked || writable === false || saving,
+            onClick: () => { setFromKeepMine(true); setFocusStatus(true); commit() },
           }, t('keepMine'))) : null,
-        line === '' ? null : statusLine(line, alert ? css.error : css.status, alert ? 'alert' : 'status'),
+        conflict ? h('p', { style: { ...css.error, flexBasis: '100%' }, role: 'alert' }, t('conflict')) : null,
+        line === '' ? null : h('p', {
+          ref: statusRef, tabIndex: -1, role: lineAlert ? 'alert' : 'status',
+          style: lineAlert ? css.error : css.status,
+        }, line),
       )
     }
 
@@ -1066,6 +1125,8 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
           onKeyDown: event => {
             // 输入法组字期间的按键不算操作（回车是上屏，Escape 是取消组字）
             if (event.nativeEvent?.isComposing) return
+            // 焦点在浮层里的按钮上（清除搜索）：回车 / 空格是按钮自己的事，不去选候选
+            if (event.target?.tagName === 'BUTTON' && (event.key === 'Enter' || event.key === ' ')) return
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
               event.preventDefault()
               setActive(index => (shown.length === 0 ? -1
@@ -1325,7 +1386,7 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
         ),
         h('p', { style: css.hint }, t('rules')),
         h(SaveBar, {
-          t, commit, discard, writable, status, dirty, stale,
+          t, commit, discard, saving, writable, status, dirty, stale,
           blocked: incomplete, blockedLine: t('incomplete') + (incompleteHidden ? t('incompleteHidden') : ''),
           savedText: t('savedPresets'),
         }),
@@ -1381,8 +1442,11 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
       const skillCard = ({ skill, line }) => {
         const broken = skill.error !== undefined
         const nobody = line.enabled && !line.modelInvocable && !line.userInvocable
-        const hintId = !line.enabled ? `${hintPrefix}-${skill.name}-off`
-          : nobody ? `${hintPrefix}-${skill.name}-none` : undefined
+        // aria-describedby 只指向页面上确实画出来的说明：加载不了的技能指向它的
+        // 错误行；其余只在关掉 / 无人可调用时指向那句后果说明
+        const hintId = broken ? `${hintPrefix}-${skill.name}-error`
+          : !line.enabled ? `${hintPrefix}-${skill.name}-off`
+            : nobody ? `${hintPrefix}-${skill.name}-none` : undefined
         return h('div', { key: skill.name, style: css.card, role: 'group', 'aria-label': skill.name },
           h('div', { style: css.cardHead },
             h('div', { style: css.cardMain }, h('div', { style: css.skillName, title: skill.name }, skill.name)),
@@ -1390,7 +1454,7 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
               e => setLine(skill, current => ({ ...current, enabled: e.target.checked })), hintId),
           ),
           broken
-            ? statusLine(t('skillBroken') + String(skill.error).split('\n')[0], css.error, 'alert')
+            ? h('p', { style: css.error, role: 'alert', id: hintId }, t('skillBroken') + String(skill.error).split('\n')[0])
             : h(React.Fragment, null,
               skill.description ? h('p', { style: css.desc }, skill.description) : null,
               h('div', { style: line.enabled ? css.invocation : { ...css.invocation, ...DIM } },
@@ -1418,14 +1482,19 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
           ),
         ready ? h('p', { style: css.hint }, t('skillsRules')) : null,
         h(SaveBar, {
-          t, commit, discard, writable, status, dirty, stale,
+          t, commit, discard, saving, writable, status, dirty, stale,
           blocked: !ready, blockedLine: '', savedText: t('savedSkills'),
         }),
       )
     }
 
-    /** 最后看的页签与页签 id 序号：切换设置导航或关闭面板后再回来，停在原页。 */
-    let lastTab = 'skills'
+    /**
+     * 各入口最后看的页签（按入口各记一份：设置面板与插件页互不影响——在那边
+     * 看过预设，不该让这边的卡片一打开就停在预设）。切换设置导航、从插件页
+     * 进组件页再回来（重新挂载），同一入口停在原页。
+     */
+    const lastTabs = new Map()
+    /** 页签 id 序号：同一页面里可能同时挂着不止一个带页签的面板。 */
     let tabSeq = 0
 
     /**
@@ -1433,16 +1502,22 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
      * 多于一个编辑器时画页签栏（页签上的圆点 = 那一节有未保存的修改，没
      * 挂载的页签同样算数）。每个编辑器自带保存栏；各页的筛选词由这里保存。
      * @param panels 这一页放哪些编辑器（顺序即页签顺序）。
-     * @param heading 标题层级：设置节 h2；行配置页不画标题（页面自己画了）。
+     * @param heading 标题层级：设置节 h2；插件页卡片 h4（与该页各节的小标题同
+     *   级）；行配置页不画标题（页面自己画了）。
+     * @param memory 记住最后所看页签的入口键（见 `lastTabs`）；单编辑器的页
+     *   没有页签，不需要。
      */
-    function ConfigPage({ t, form, heading, title, desc, panels }) {
+    function ConfigPage({ t, form, heading, title, desc, panels, memory }) {
       const snapshot = useForm(form)
       const state = useMemo(() => fromSnapshot(snapshot), [snapshot])
       const bases = useMemo(() => ({
         presets: state.presets === undefined ? null : clonePresets(state.presets),
         skills: state.skills === undefined ? null : cloneSkills(state.skills),
       }), [state])
-      const [tab, setTab] = useState(() => (panels.includes(lastTab) ? lastTab : panels[0]))
+      const [tab, setTab] = useState(() => {
+        const last = lastTabs.get(memory)
+        return last !== undefined && panels.includes(last) ? last : panels[0]
+      })
       const [tabId] = useState(() => `yushe-agent-kit-tabs-${++tabSeq}`)
       // 各页的筛选词跟着页面走：只挂载当前页的编辑器，筛选词放在编辑器里会随
       // 切页签丢掉；放在这里，切页签后回来还在，关掉面板再打开（重新挂载）则清空
@@ -1494,9 +1569,13 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
       const editorOf = key => (key === 'presets'
         ? h(PresetsEditor, { section: state.presets, loading: state.loading, ...editorProps('presets') })
         : h(SkillsEditor, { section: state.skills, stale: state.skillsStale, loading: state.loading, ...editorProps('skills') }))
-      if (!tabbed) return h('div', { style: css.panel }, editorOf(panels[0]))
+      // 样式表随面板挂载，单编辑器的页也要：模型下拉的搜索框字号与触屏 16px
+      // （防 iOS 聚焦放大）写在 .yak-search 里，只有预设行这种不带页签的页
+      // 才用得上它
+      const style = h('style', { 'data-yak': 'tabs' }, TAB_CSS)
+      if (!tabbed) return h('div', { style: css.panel }, style, editorOf(panels[0]))
 
-      const selectTab = next => { lastTab = next; setTab(next) }
+      const selectTab = next => { lastTabs.set(memory, next); setTab(next) }
       const tabs = panels.map(key => ({
         key,
         label: t(key === 'presets' ? 'tabPresets' : 'tabSkills'),
@@ -1517,8 +1596,8 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
         buttons[next]?.focus()
       }
       return h('div', { style: css.panel },
-        h('style', { 'data-yak': 'tabs' }, TAB_CSS),
-        title === null ? null : h(heading, { style: heading === 'h2' ? css.title : css.cardTitle }, title),
+        style,
+        title === null ? null : h(heading, { style: heading === 'h2' ? css.title : css.sectionTitle }, title),
         desc === null ? null : h('p', { style: css.desc }, desc),
         h('div', {
           ref: tabsRef, className: TAB_CLASS.tabs, role: 'tablist', 'aria-label': title ?? t('sectionTitle'), onKeyDown: onTabKeyDown,
@@ -1535,8 +1614,23 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
       )
     }
 
-    /** 行配置页：`view === 'summary'` 要的是一句话简介（该行缺描述时才用得上），
-     *  `page` 是整页表单。标题与描述由插件页自己画，这里不再重复。 */
+    /**
+     * 插件页的配置卡片（`plugins.bundle.config`，key = 包名）：套件整体的配置，
+     * 两个页签。插件页只传 `view: 'page'`、不传表单，所以表单同各入口一样取
+     * 配置中心行的活表单。页面已经画了插件标题与简介，这里只画这一节的小标题
+     * （h4，与该页「组件」「来源」各节同级）；说明里顺带交代紧挨在下面的、与
+     * 套件同名那个组件是干什么的——它没有配置入口，用户不免会找。
+     */
+    function BundlePanel({ view, form, t }) {
+      return view !== 'page'
+        ? null
+        : h(ConfigPage, {
+          t, form, heading: 'h4', title: t('configTitle'), desc: t('cardDesc'), panels: KIT_PANELS, memory: 'kit',
+        })
+    }
+
+    /** 组件行的配置页：`view === 'summary'` 要的是一句话简介（该行缺描述时才用
+     *  得上），`page` 是整页表单。标题与描述由插件页自己画，这里不再重复。 */
     function RowPanel({ row, view, form, t }) {
       return view === 'summary'
         ? t(row.summary)
@@ -1546,7 +1640,7 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
     /** 设置面板的「语枢套件」节：技能与 Agent 预设两个页签。 */
     function SettingsSection({ form, t }) {
       return h(ConfigPage, {
-        t, form, heading: 'h2', title: t('sectionTitle'), desc: t('sectionDesc'), panels: ['skills', 'presets'],
+        t, form, heading: 'h2', title: t('sectionTitle'), desc: t('sectionDesc'), panels: KIT_PANELS, memory: 'settings',
       })
     }
 
@@ -1570,12 +1664,21 @@ body[data-ds-dark-theme] .yak-tabs:not([data-pill])>.yak-tab[data-active],body[d
           scope.effect(() => locale.register(NS, DICTS), 'yushe-agent-kit: dictionaries')
           const t = locale.bind(NS)
 
-          // 行配置页（配置中心行、技能行、预设行各一个"配置"按钮）与设置面板的
-          // kit 节，都读写 configForms 活表单：配置中心行未激活时它的 namespace
-          // 不被服务，表单自己就是"不可用"，页面据此显示不可用；激活后自动就绪。
+          // 插件页的配置卡片、组件行的配置页（技能行、预设行各一个"配置"按钮）与
+          // 设置面板的 kit 节，都读写 configForms 活表单：配置中心行未激活时它的
+          // namespace 不被服务，表单自己就是"不可用"，页面据此显示不可用；激活后
+          // 自动就绪。
           ctx.inject(['configForms'], (formsScope) => {
             try {
               const form = formsScope.configForms.get(CONFIG_ROW_ID)
+              // 套件整体的配置：插件页上、组件列表之上（宿主按包名把这一项算作
+              // "该插件带配置"，才画这一节）
+              slots.inject('plugins.bundle.config', function* () {
+                yield slots.register(
+                  { name: 'plugins.bundle.config', key: BUNDLE_NAME, locale: NS },
+                  props => h(BundlePanel, { ...props, form, t }),
+                )
+              })
               slots.inject('plugins.row.config', function* () {
                 for (const row of ROWS) {
                   yield slots.register(
