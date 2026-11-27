@@ -86,6 +86,9 @@ npm run dev -- install dsh    # tsx 直跑源码
 npm run build && node dist/bin/yak.js …   # 构建产物（dist/dsh 是插件入口，构建后 link 安装生效）
 ```
 
+npm run build:client   # 编译浏览器半（src/dsh/client/client.tsx → 同目录 client.js，产物入库）
+npm run check:client   # 浏览器半类型检查
+
 ## 未支持的目标
 
 opencode/codex/gemini 的目录约定未核实，CLI 会拒绝安装并说明原因；核实后在 `src/cli/targets/registry.ts` 登记映射（该文件是映射的唯一权威）。
