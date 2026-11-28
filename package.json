@@ -1,6 +1,6 @@
 {
   "name": "@leiax00/yushe-agent-kit",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "One-command install of skills, rules & plugins for AI coding agents (DSH, Claude Code, ...)",
   "type": "module",
   "license": "MIT",
@@ -33,8 +33,10 @@
   "files": [
     "dist/",
     "src/dsh/cordis/",
-    "src/dsh/components/",
-    "src/dsh/client/",
+    "src/dsh/components/skills/locale/",
+    "src/dsh/components/rules/locale/",
+    "src/dsh/components/presets/locale/",
+    "src/dsh/client/client.js",
     "src/dsh/locale/",
     ".claude-plugin/",
     ".agents/skills/",
