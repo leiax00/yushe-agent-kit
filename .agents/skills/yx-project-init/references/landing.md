@@ -105,5 +105,6 @@ chore(init): 初始化 <项目名>（<形态>，<技术栈>）
 ## 边界
 
 - 不安装全局工具、不创建 CI / 容器 / 环境配置文件：它们在对应任务里按实际平台建立。
+- 编排层文件（根聚合 `pom.xml`、`pnpm-workspace.yaml`、uv workspace 根、`go.work`）按[多单元组织](monorepo.md)第 4 节的触发条件建，单单元不建；网关、BFF 不预建。
 - 生成器已给的文件（LICENSE、README、`.editorconfig`）保留并按需改写，不重复创建。
 - 存量仓库不走本清单（无 git init、不覆盖已有 README / AGENTS.md / docs）。
