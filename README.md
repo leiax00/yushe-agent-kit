@@ -45,13 +45,13 @@ yushe-agent-kit/
 |---|---|
 | `yx-backend-architecture` | 后端模块、服务编排与持久化边界；Java/Spring Boot/MyBatis-Plus 完整规范，TypeScript/Python/Go 基础指南 |
 | `yx-frontend-architecture` | 前端业务模块、组件边界、状态、表单与异步交互（React/Vue + TS） |
-| `yx-project-init` | 新项目初始化：仓库形态（单服务 / monorepo / 独立发布库）与交付形态判定，官方脚手架出代码基线，再落位 git、`.agents/`、AGENTS.md、docs 布局、版本起点与发版记录 |
+| `yx-project-init` | 新项目初始化：仓库形态（单服务 / monorepo / 独立发布库 / 移动应用）与交付形态（发服务 / 发 App / 发库）判定，monorepo 的目录组织、编排层与版本线模型，官方脚手架出代码基线，再落位 git、`.agents/`、AGENTS.md、docs 布局、版本起点与发版记录 |
 | `yx-api-design` | HTTP API 契约、资源命名、分页、错误、幂等与兼容性 |
 | `yx-database-design` | 关系型表、约束、索引、事务策略与可演进迁移（MySQL/PostgreSQL） |
 | `yx-docs` | 文档读取与写作：分形布局（单服务/monorepo/模块）、产品/技术/使用文档、决策记录（notes）、发版记录（docs/releases/） |
 | `yx-task-kickoff` | 任务启动：类型判类（迭代/大任务/小任务/修 bug/继续任务）与开分支、worktree 决策清单 |
 | `yx-task-wrapup` | 任务收尾：正常完成/中止不合入/迭代收尾清单，文档同步检查与分支、worktree 清理 |
-| `yx-release` | 发版流程：semver 与版本策略判定（统一/独立/服务级）、发版记录迁移、tag 与渠道发布（包管理器或部署流水线）；版本落位分技术栈参考（npm/Maven/Python/Go） |
+| `yx-release` | 发版流程：semver 与版本策略判定（统一 / 独立 / 多线 + 固定组）、发版记录迁移、tag 与渠道发布（包管理器、部署流水线或应用商店）；版本落位分技术栈参考（npm/Maven/Python/Go） |
 
 各 skill 互相按任务显式协作（改契约加载 yx-api-design、改模型加载 yx-database-design），不自动依赖。
 

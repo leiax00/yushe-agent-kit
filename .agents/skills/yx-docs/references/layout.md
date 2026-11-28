@@ -71,9 +71,9 @@ mono/
 │   │       ├── releases/    #   该服务的发版记录
 │   │       └── modules/     #   该服务的功能模块文档
 │   └── AUTHORING.md         # 贡献：怎么改这个仓库
-├── apps/                    # 可部署单元（前端应用、后端服务），按角色不按语言
+├── apps/                    # 可部署单元（后端服务、前端应用、worker、网关、移动应用），按角色不按语言
 │   └── order-service/
-└── packages/                # 共享库（组件库、util、SDK）
+└── packages/                # 共享库（框架、组件库、util、SDK、生成的 client）
     └── ui-components/
 ```
 
@@ -82,8 +82,9 @@ mono/
 - **归属跟着描述对象的边界走**：产品级 → `docs/product/`；跨服务技术 → `docs/tech/`；单服务内容 → `docs/services/<service>/` 下细分。
 - `docs/services/<service>/` 的内部结构与单服务仓库的 `docs/` 完全一致——同一套分形规则递归，不引入新概念。
 - 服务目录名 MUST 与代码单元名（apps/packages 下的目录名）一致，靠命名对应而非路径映射。
+- 单元按领域分组时（`apps/<领域>/<unit>/`），docs 同层镜像为 `docs/services/<领域>/<unit>/`，单元内结构仍不变；单元名保持全局唯一，tag 仍按单元名而非路径。分组的触发信号与命名规则见 yx-project-init 的多单元组织参考。
 - 跨单元契约（如前端调后端的 API）放 `docs/tech/`，以契约源为准。
-- 每个可发布单元独立维护自己的 `releases/`（在 `docs/services/<service>/releases/`）；根级 MUST NOT 放汇总——跨单元发版说明按需聚合生成，常驻汇总会让无关变更互相冲突。
+- 每个可发布单元独立维护自己的 `releases/`（在 `docs/services/<service>/releases/`）；根级 MUST NOT 放汇总——跨单元发版说明按需聚合生成，常驻汇总会让无关变更互相冲突。只被同仓消费、不单独发版的私有包不建 `releases/`，其变化记在消费它的单元的发版记录里。
 - 独立发布的 package（如组件库、SDK）如果文档量大，同样走 `docs/services/<package>/`（目录名与 packages/ 下一致）；量小时先并入 `docs/tech/` 的共享库说明，不预建空结构。
 
 ## 模块目录（docs/modules/）
