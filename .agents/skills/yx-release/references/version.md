@@ -7,7 +7,7 @@
 单包仓库跳过本节。多包 monorepo 先确认版本策略，依据按序：
 
 1. 仓库既有发布规范（最优先，高于本 skill）。
-2. 工具暗示：`.changeset/config.json` 的 `fixed`/`linked` 分组；lerna `--independent`；Maven 单 reactor（默认统一）；Go 多模块（天然独立）。
+2. 工具暗示：`.changeset/config.json` 的 `fixed`/`linked` 分组；lerna `--independent`；既有 tag、制品坐标与实际发布批次。Maven reactor、uv workspace 和 go.work 是构建或开发边界，不能单凭这些推断版本策略。
 3. 无任何暗示时与用户确认，不擅自假定。
 
 两种策略下的判定规则：

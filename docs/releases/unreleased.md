@@ -10,4 +10,5 @@
 ## 优化
 
 - `yx-release` 版本决策新增"多线 + 固定组"模型：部署型单元作为固定组 lockstep，App 线、框架线独立，私有包有版本号但不单独发版；发布操作与服务部署型发版同步多线清单与依赖传播规则
-- `yx-docs` 布局补充 monorepo 领域分组规则：`apps/<领域>/<unit>/` 时 docs 同层镜像 `docs/services/<领域>/<unit>/`，单元名保持全局唯一、tag 仍按单元名；私有包不建 `releases/`
+- `yx-release` 发布操作支持只读预演，提交、tag、推送、渠道逐步骤按明确同意执行；统一版本与固定组读取各成员自己的未发布记录，合为一笔提交、一个组 tag，部署只列实际受影响的单元；Java 升版先核对 `versions:set` 的作用范围，不再建议整目录还原；npm scope 不再被视为公开发布授权
+- `yx-docs` 布局补充 monorepo 领域分组规则：`apps/<领域>/<unit>/` 时 docs 同层镜像 `docs/services/<领域>/<unit>/`，单元名保持全局唯一；固定组保留各可发布成员的记录，私有包不建 `releases/`
