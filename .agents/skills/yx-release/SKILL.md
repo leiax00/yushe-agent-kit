@@ -1,6 +1,6 @@
 ---
 name: yx-release
-description: 仓库发版流程：确定 semver 版本号与版本策略（统一 / 独立 / 多线 + 固定组）、按技术栈落位版本（Node/npm、Java/Maven、Python、Go 各有参考）、迁移发版记录（unreleased → vx.y.z）、打 tag、按渠道发布（包管理器、服务部署流水线或应用商店）。用于用户说"发版 / 发一个版本 / 发布 npm 包 / 发布 PyPI 包 / 发服务 / 发 App"或迭代收尾决定发版时加载；发版记录的写法与布局由 yx-docs 承载。
+description: 仓库发版流程：确定版本号与版本策略（默认 semver，0.x 阶段与 1.0.0 时机有明确约定，部署型服务可选 CalVer / 构建号；策略为统一 / 独立 / 多线 + 固定组）、按技术栈落位版本（Node/npm、Java/Maven、Python、Go 各有参考）、迁移发版记录（unreleased → vx.y.z）、打 tag、按渠道发布（包管理器、服务部署流水线或应用商店）。用于用户说"发版 / 发一个版本 / 发布 npm 包 / 发布 PyPI 包 / 发服务 / 发 App"或迭代收尾决定发版时加载；发版记录的写法与布局由 yx-docs 承载。
 ---
 
 # 发版

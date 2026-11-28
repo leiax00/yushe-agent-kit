@@ -10,7 +10,7 @@
 ## 版本线
 
 - 独立部署不等于独立升版。先按[版本决策](version.md)确认是独立线、统一版本还是固定组。
-- 版本载体：服务目录内有 `pom.xml` / `package.json` / `pyproject.toml` 时按技术栈参考升版；无载体（纯 tag 流）时以 git tag 为唯一版本事实，不强行造版本文件。
+- 版本载体：服务目录内有 `pom.xml` / `package.json` / `pyproject.toml` 时按技术栈参考升版；无载体（纯 tag 流）时以 git tag 为唯一版本事实，不强行造版本文件；部署型服务可选用 SemVer 以外的版本号方案，取舍见[版本决策](version.md)。
 
 ## tag 与发版粒度
 
