@@ -17,6 +17,7 @@ DSH 插件的源码布局（`src/dsh/`）：
 | `index.ts`、`cordis/` | 配置中心行（包根行）的入口与装配方 |
 | `config/` | 配置中心行自己的宿主半：kit Config、技能清单只读 route |
 | `components/` | 三个组件行各占一个子目录：`skills/`、`rules/`、`presets/`，各自的 `locale/` 就近放在组件内 |
+| `components/presets/prompts.ts` | 预设智能体的人设提示词：共用底线、主力预设、三个领域预设，改提示词只动这个文件 |
 | `client/` | 配置界面的前端工程（三个入口共用），编译成单文件 `client.js` |
 | `locale/` | 配置中心行自己的词典 |
 

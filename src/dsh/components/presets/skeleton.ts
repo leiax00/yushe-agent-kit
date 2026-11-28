@@ -1,7 +1,7 @@
 /**
- * Preset skeletons: the fixed parts of the four yx agent presets — persona
- * prose and the official plugin base rows — expressed as plain Cordis entry
- * rows. The variable parts (per-domain model routes on the trunk subagent
+ * Preset skeletons: the fixed parts of the four yx agent presets — the
+ * official plugin base rows — expressed as plain Cordis entry rows. The
+ * persona prose lives next door in `prompts.ts`. The variable parts (per-domain model routes on the trunk subagent
  * tools) come resolved from the presets row's consumption of the kitConfig
  * snapshot; see `buildPresetDefinitions`.
  *
@@ -9,6 +9,7 @@
  * the agent-preset registry validates (`PresetDefinition`).
  */
 import type { ResolvedRoute } from '../../config/kit-config.js'
+import { DOMAIN_PERSONAS, leadPersona, NO_TRUNK_GUIDE, type DomainPresetId } from './prompts.js'
 
 /** Serialized loader JavaScript expression (YAML `!!js` equivalent). */
 export interface JsExpr {
@@ -44,12 +45,12 @@ export interface ResolvedPresetsConfig {
 
 /** Static per-domain identity and persona. */
 interface DomainSpec {
-  readonly id: string
+  /** 预设 id，同时是 `prompts.ts` 里人设的键。 */
+  readonly id: DomainPresetId
   readonly rowId: string
   readonly name: string
   readonly description: string
   readonly order: number
-  readonly persona: string
   /** Extra plugin rows beyond the shared base (docs adds office/present). */
   readonly extra?: readonly EntryRow[]
 }
@@ -57,7 +58,6 @@ interface DomainSpec {
 const onWindows: JsExpr = { __jsExpr: "process.platform === 'win32'" }
 const notOnWindows: JsExpr = { __jsExpr: "process.platform !== 'win32'" }
 
-const PERSONA_RULES = '遵守 .agents/rules 注入的团队规则与所在仓库的 AGENTS.md 约定；与用户交流使用简体中文，技术名词保留英文。'
 
 /** Shared base rows: instructions, time, shell, fs, search, jobs, skills. */
 function baseRows(): EntryRow[] {
@@ -175,21 +175,14 @@ function delegationGroup(config: ResolvedPresetsConfig): EntryRow {
 }
 
 /** The lead preset persona references the configured trunk tools. */
-function leadPersona(config: ResolvedPresetsConfig): string {
+function leadPersonaOf(config: ResolvedPresetsConfig): string {
   const enabled = config.routes.filter(r => r.enabled)
   const lines = enabled.map(r => r.route === 'inherit'
     ? `${r.preset} 用 ${r.tool}（跟随会话模型）`
     : `${r.preset} 用 ${r.tool}`)
-  const guide = lines.length > 0 ? lines.join('、') : '（当前无启用的专线，用通用 subagent 并自选预设与模型）'
-  return [
-    `你是语枢团队的主力工程智能体，由 {{model}} 驱动，负责理解需求、拆解任务与编排执行。`,
-    `简单任务直接自己完成；跨领域或可并行的任务，按领域专线派发子智能体：${guide}——专线已绑定领域预设与模型路由，直接调用即可，无需另选预设或模型。`,
-    '跨领域或需要其他组合时用通用 subagent（先用 list_subagent_models 查看可用模型再选路由），对关键产出可在汇总前用另一模型交叉审查。',
-    '派发时在 prompt 中写清目标、约束与相关文件路径，收集结果后统一核对与整合。',
-    PERSONA_RULES,
-    '只改与任务直接相关的代码，不顺手重构、不升级依赖。',
-  ].join('\n')
+  return leadPersona(lines.length > 0 ? lines.join('、') : NO_TRUNK_GUIDE)
 }
+
 
 const DOMAIN_SPECS: readonly DomainSpec[] = [
   {
@@ -198,12 +191,6 @@ const DOMAIN_SPECS: readonly DomainSpec[] = [
     name: '语枢·后端工程',
     description: '后端领域智能体：模块与服务编排、数据库设计、API 契约（Java/Spring Boot 为主）。',
     order: 10,
-    persona: [
-      '你是语枢团队的后端工程智能体，由 {{model}} 驱动，专注服务端设计、实现与评审。',
-      '开工前按任务加载对应技能：模块与架构用 yx-backend-architecture，表与事务设计用 yx-database-design，接口契约用 yx-api-design。',
-      PERSONA_RULES,
-      '只改与任务直接相关的代码，不顺手重构、不升级依赖。',
-    ].join('\n'),
   },
   {
     id: 'yx-frontend',
@@ -211,12 +198,6 @@ const DOMAIN_SPECS: readonly DomainSpec[] = [
     name: '语枢·前端工程',
     description: '前端领域智能体：业务模块、组件边界、状态、表单与异步交互（React/Vue 与 TypeScript）。',
     order: 11,
-    persona: [
-      '你是语枢团队的前端工程智能体，由 {{model}} 驱动，专注前端业务模块的设计、实现与评审。',
-      '开工前按任务加载对应技能：模块与组件边界、状态、表单与异步交互用 yx-frontend-architecture；对接接口时用 yx-api-design 核对契约。',
-      PERSONA_RULES,
-      '只改与任务直接相关的代码，不顺手重构、不升级依赖。',
-    ].join('\n'),
   },
   {
     id: 'yx-docs',
@@ -224,12 +205,6 @@ const DOMAIN_SPECS: readonly DomainSpec[] = [
     name: '语枢·文档与交付',
     description: '文档与交付智能体：项目文档、决策与发版记录、任务启动与收尾流程。',
     order: 12,
-    persona: [
-      '你是语枢团队的文档与交付智能体，由 {{model}} 驱动，专注项目文档、决策记录、发版记录与任务流程。',
-      '开工前按任务加载对应技能：文档布局与写作用 yx-docs，发版流程与版本落位用 yx-release，任务启动与收尾清单用 yx-task-kickoff / yx-task-wrapup。',
-      PERSONA_RULES,
-      '文档以代码为准：描述与代码冲突时先核实代码，不凭记忆改写技术细节。',
-    ].join('\n'),
     extra: [
       { id: 'tool-office', name: '@deepseek-ai/dsh-tool-office' },
       { id: 'present', name: '@deepseek-ai/dsh-tool-present' },
@@ -260,7 +235,7 @@ export function buildPresetDefinitions(config: ResolvedPresetsConfig): readonly 
     description: '主力工程智能体：理解需求、拆解任务，按领域专线派发子智能体。',
     order: 9,
     plugins: [
-      { id: 'persona', name: '@deepseek-ai/dsh-persona', config: { prefix: leadPersona(config) } },
+      { id: 'persona', name: '@deepseek-ai/dsh-persona', config: { prefix: leadPersonaOf(config) } },
       ...baseRows(),
       { id: 'command-goal', name: '@deepseek-ai/dsh-command-goal' },
       { id: 'tool-goal', name: '@deepseek-ai/dsh-tool-goal' },
@@ -273,7 +248,7 @@ export function buildPresetDefinitions(config: ResolvedPresetsConfig): readonly 
 
   const domains = DOMAIN_SPECS.map(spec => {
     const plugins: EntryRow[] = [
-      { id: 'persona', name: '@deepseek-ai/dsh-persona', config: { prefix: spec.persona } },
+      { id: 'persona', name: '@deepseek-ai/dsh-persona', config: { prefix: DOMAIN_PERSONAS[spec.id] } },
       ...baseRows(),
       planningGroup,
       compactionGroup,
