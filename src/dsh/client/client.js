@@ -2697,9 +2697,10 @@ body[data-ds-dark-theme] .yak-tabs::before, body[data-ds-dark-theme] .yak-tabs:n
             });
             slots.inject("settings.section", function* () {
               yield slots.register({
+                // 设置导航的次序：账号 -10、通用 0、模型 10、插件 15、Agent 预设 20——套件配置紧随通用之后
                 name: "settings.section",
                 id: CONFIG_ROW_ID,
-                order: 120,
+                order: 5,
                 label: () => t("settingsNav"),
                 locale: NS
               }, () => mount(/* @__PURE__ */ React.createElement(SettingsSection, null)));
