@@ -85,7 +85,7 @@ Plugin Manager 的套件卡片下有四行，其中包根行与套件同名（�
 
 ## 宿主半目录整理：组件行归入 components/（2026-11-28）
 
-**人设提示词抽成 `components/presets/prompts.ts`**（同日）：用户要求便于查看和管理。做成 TS 模块而不是纯文本——主力预设的专线指引按启用的路由生成（函数），`{{model}}` 占位由宿主替换；三类内容分段（共用底线 `COMMON_RULES`、`leadPersona`、`DOMAIN_PERSONAS`），各段一行一条要点。装配仍在 `skeleton.ts`。计划模式那段英文说明没抽：它是对照宿主自带预设照抄的插件配置，不是本 kit 写的提示词。
+**人设提示词抽成 `components/presets/prompts.ts`**（同日）：用户要求便于查看和管理。做成 TS 模块而不是纯文本——主力预设的专线指引按启用的路由生成（函数），`{{model}}` 占位由宿主替换；三类内容分段（共用底线 `COMMON_RULES`、`leadPersona`、`DOMAIN_PERSONAS`），各段一行一条要点。装配仍在 `skeleton.ts`。计划模式那段最初没抽（它是对照宿主自带预设照抄的插件配置）；用户要求一并抽出并写成中文——宿主的 plan-mode 插件只校验 `section` 是非空字符串、原样作为 `plan:policy` 提示段注入，与语言无关，于是逐条译成中文收进 `PLAN_MODE_SECTION`，工具名保持原样。
 
 用户建议把各组件收进一个统一目录。`src/dsh/` 现分四块：配置中心行自己的代码（`index.ts`、`cordis/`、`config/`、`locale/`）、`components/{skills,rules,presets}/`（各组件的 `locale/` 就近放在组件内）、`client/`（前端工程，它不是组件而是三个入口共用的界面）。对外导出路径（`./skills` 等）与行 id 不变，只动仓库内布局；`package.json` 的 `files` 同步加上 `src/dsh/components/`。
 
