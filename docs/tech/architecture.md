@@ -63,13 +63,13 @@ docs/
 
 单包发布：根 `package.json`（bin: `yak` / `yushe-agent-kit`，TypeScript 源码 → `dist/` 产物分发，运行时依赖 commander），`.agents/` 载荷随包分发，`npx @leiax00/yushe-agent-kit install <target>` 安装到各工具。**依赖边界**：CLI 可用外部依赖；`.agents/dsh/plugins/*` 保持零依赖（link: 安装不装依赖，插件硬约束）。
 
-- `src/cli/targets/registry.js` 是"资源 → 目标路径"映射的**唯一权威**；未核实目录约定的目标拒绝安装。
+- `src/cli/targets/registry.ts` 是"资源 → 目标路径"映射的**唯一权威**；未核实目录约定的目标拒绝安装。
 - 软链优先、复制兜底；实体目录判 conflict 不覆盖（保护用户自有安装）。
 - `doctor` 诊断实际踩过的坑：项目 `.dsh/skills` 遮蔽、双源副本、失效软链、SKILL.md 命名不一致。
 - 设计取舍详见 [.agents/notes/implemented/feature/2026-11-19-yak-cli.md](../../.agents/notes/implemented/feature/2026-11-19-yak-cli.md)。
 
 ## 安装映射
 
-映射唯一权威是 [src/cli/targets/registry.js](../../src/cli/targets/registry.js)；已支持 DSH 与 Claude Code，其余目标核实目录约定后登记。
+映射唯一权威是 [src/cli/targets/registry.ts](../../src/cli/targets/registry.ts)；已支持 DSH 与 Claude Code，其余目标核实目录约定后登记。
 
 Claude Code 另有不经 CLI 的**插件市场通道**：本仓库即单插件市场（`.claude-plugin/`，插件 source 为仓库根、`skills` 指向 `.agents/skills/`），仅分发 skills——插件组件没有 rules 形态，rules 只能走 CLI 映射；两条 skills 通道二选一（双装即双源）。
