@@ -1,0 +1,20 @@
+# Whole-kit bundle layer: one config-center row plus three component rows.
+# The package-root row (id yushe-agent-kit, loads the "." export) owns the
+# whole-kit volatile Config (one section per component), provides the
+# kitConfig service, serves the read-only /yushe-agent-kit/catalog route
+# (the shipped skills, for the skills config page), and carries the browser
+# half — the client-modules scanner serves ./client only for a package-root
+# row, subpath rows are not client rows. The three component rows are
+# independently toggleable; the skills and presets rows consume the kitConfig
+# service through a soft inject and fall back to built-in defaults when the
+# config row is off. Preset definitions are built in code
+# (src/dsh/components/presets/), not in YAML patch files.
+- insert:
+    - id: yushe-agent-kit
+      name: '@leiax00/yushe-agent-kit'
+    - id: yushe-agent-kit-skills
+      name: '@leiax00/yushe-agent-kit/skills'
+    - id: yushe-agent-kit-rules
+      name: '@leiax00/yushe-agent-kit/rules'
+    - id: yushe-agent-kit-presets
+      name: '@leiax00/yushe-agent-kit/presets'

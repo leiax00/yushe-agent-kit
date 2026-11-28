@@ -1,0 +1,76 @@
+/*
+ * Tailwind v4 入口（编译由 scripts/build-client.mjs 调 @tailwindcss/cli 完成）。
+ *
+ * 这是嵌在宿主页面里的插件界面，不是独立应用，所以三条规矩：
+ * - 不引入 preflight：全局 reset 会改掉宿主的样式基线；
+ * - 工具类不进 @layer：宿主的样式都是未分层的，进了 layer 会被宿主的元素级
+ *   规则（button {} 之类）整体压过去；
+ * - 源码扫描只认 src/dsh/client/，不扫全仓（文档里的词不该变成 CSS）。
+ *
+ * 暗色主题跟随宿主：宿主在 body 上标 data-ds-dark-theme。
+ */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" source(none);
+@source "../";
+@import "./tokens.css";
+@import "./components.css";
+
+@custom-variant dark (&:where([data-ds-dark-theme], [data-ds-dark-theme] *));
+
+/* 只作用于本插件自己渲染的节点（各入口与 portal 浮层都带 .yak-ui）：不抢宿主的全局样式。 */
+@layer base {
+  /* 限定作用域的 reset（preflight 里与盒模型相关的几条）：Tailwind 的边框 / 外边距 / 内边距工具类
+     默认建立在「元素本来没有边框、没有内外边距」之上。不补这几条，`border-dashed` 会让
+     另外三边回落到浏览器默认的 3px 边框（技能卡曾因此多出一圈虚线框）。只作用于插件自己的节点。 */
+  .yak-ui, .yak-ui *, .yak-ui ::before, .yak-ui ::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    border: 0 solid;
+  }
+  .yak-ui, .yak-ui button, .yak-ui input, .yak-ui select {
+    font: inherit;
+    color: inherit;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .yak-ui button:disabled, .yak-ui input:disabled { cursor: default; }
+  .yak-ui :is(button, input, [tabindex]):focus-visible {
+    outline: 2px solid var(--dsw-alias-brand-primary, currentColor);
+    outline-offset: 1px;
+  }
+}
+
+/** 读屏可见、肉眼不可见（与 Tailwind 的 sr-only 同义；本入口不带 preflight，自己声明一份）。 */
+@utility yak-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+/** 至多两行，超出省略（技能简介）。旧内核退化为不裁，文字完整。 */
+@utility yak-clamp-2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/**
+ * 浮层底：取宿主下拉菜单的材质色（--dsw-menu-surface-fill，皮肤会把它改成
+ * 半透明）。同一色叠三层、连同底色共四层，把不透明度提到 99%——皮肤下
+ * 单层会透出后面的内容。
+ */
+@utility yak-menu-fill {
+  background-color: var(--dsw-menu-surface-fill, var(--dsw-alias-bg-layer-3, #fff));
+  background-image:
+    linear-gradient(var(--dsw-menu-surface-fill, var(--dsw-alias-bg-layer-3, #fff)), var(--dsw-menu-surface-fill, var(--dsw-alias-bg-layer-3, #fff))),
+    linear-gradient(var(--dsw-menu-surface-fill, var(--dsw-alias-bg-layer-3, #fff)), var(--dsw-menu-surface-fill, var(--dsw-alias-bg-layer-3, #fff))),
+    linear-gradient(var(--dsw-menu-surface-fill, var(--dsw-alias-bg-layer-3, #fff)), var(--dsw-menu-surface-fill, var(--dsw-alias-bg-layer-3, #fff)));
+}
