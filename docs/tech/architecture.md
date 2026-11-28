@@ -28,15 +28,16 @@ DSH 插件的源码布局（`src/dsh/`）：
 
 ## Skills
 
-8 个 skill，`yx-` 前缀，互相显式协作不自动依赖：
+9 个 skill，`yx-` 前缀，互相显式协作不自动依赖：
 
 - `yx-backend-architecture` / `yx-frontend-architecture`：实现与评审规范（Java 完整，TS/Python/Go 基础指南）
 - `yx-api-design` / `yx-database-design`：契约与数据设计
 - `yx-docs`：文档体系（结构/读/写/记录，含本仓库文档结构的定义）
+- `yx-project-init`：手动优先的新项目初始化（仓库形态与交付形态判定、多单元组织、官方脚手架出代码基线、按 kit 约定落位 git / `.agents/` / AGENTS.md / docs / 版本起点）
 - `yx-task-kickoff` / `yx-task-wrapup`：任务启动与收尾流程（类型/场景判类，成对使用）
-- `yx-release`：发版流程（版本决策与策略判定、记录迁移、tag 与渠道发布；版本落位分技术栈参考 npm/Maven/Python/Go，另含服务部署型发版）
+- `yx-release`：发版流程（版本决策与策略判定含多线 + 固定组、记录迁移、tag 与渠道发布；版本落位分技术栈参考 npm/Maven/Python/Go，另含服务部署型与应用商店型发版）
 
-设计约定（详见 [skill 编写规范](../standards/skill-authoring.md)）：入口纯路由 ≤100 行、references 一文件一主题、RFC 2119 强度、诚实标注成熟度。
+设计约定（详见 [skill 编写规范](../standards/skill-authoring.md)）：入口纯路由 ≤100 行、references 一文件一主题、RFC 2119 强度、诚实标注成熟度；可执行检查放技能的 `scripts/`，默认只读。
 
 ## 决策记录
 
@@ -62,13 +63,13 @@ docs/
 
 单包发布：根 `package.json`（bin: `yak` / `yushe-agent-kit`，TypeScript 源码 → `dist/` 产物分发，运行时依赖 commander），`.agents/` 载荷随包分发，`npx @leiax00/yushe-agent-kit install <target>` 安装到各工具。**依赖边界**：CLI 可用外部依赖；`.agents/dsh/plugins/*` 保持零依赖（link: 安装不装依赖，插件硬约束）。
 
-- `src/cli/targets/registry.js` 是"资源 → 目标路径"映射的**唯一权威**；未核实目录约定的目标拒绝安装。
+- `src/cli/targets/registry.ts` 是"资源 → 目标路径"映射的**唯一权威**；未核实目录约定的目标拒绝安装。
 - 软链优先、复制兜底；实体目录判 conflict 不覆盖（保护用户自有安装）。
 - `doctor` 诊断实际踩过的坑：项目 `.dsh/skills` 遮蔽、双源副本、失效软链、SKILL.md 命名不一致。
 - 设计取舍详见 [.agents/notes/implemented/feature/2026-11-19-yak-cli.md](../../.agents/notes/implemented/feature/2026-11-19-yak-cli.md)。
 
 ## 安装映射
 
-映射唯一权威是 [src/cli/targets/registry.js](../../src/cli/targets/registry.js)；已支持 DSH 与 Claude Code，其余目标核实目录约定后登记。
+映射唯一权威是 [src/cli/targets/registry.ts](../../src/cli/targets/registry.ts)；已支持 DSH 与 Claude Code，其余目标核实目录约定后登记。
 
 Claude Code 另有不经 CLI 的**插件市场通道**：本仓库即单插件市场（`.claude-plugin/`，插件 source 为仓库根、`skills` 指向 `.agents/skills/`），仅分发 skills——插件组件没有 rules 形态，rules 只能走 CLI 映射；两条 skills 通道二选一（双装即双源）。

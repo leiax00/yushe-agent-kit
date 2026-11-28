@@ -10,7 +10,7 @@
 yushe-agent-kit/
 ├── README.md / AGENTS.md   # 入口路由 / 维护约定
 ├── package.json / bin/     # yak CLI（单包发布，资源即载荷）
-├── src/cli/                # CLI 实现（targets/registry.js 为映射唯一权威）
+├── src/cli/                # CLI 实现（targets/registry.ts 为映射唯一权威）
 ├── .claude-plugin/         # Claude Code 插件市场清单（本仓库即单插件市场，仅分发 skills）
 ├── docs/                   # 本仓库文档（yx-docs 单服务形态）
 │   ├── usage/              #   安装、DSH 发现机制
@@ -45,12 +45,13 @@ yushe-agent-kit/
 |---|---|
 | `yx-backend-architecture` | 后端模块、服务编排与持久化边界；Java/Spring Boot/MyBatis-Plus 完整规范，TypeScript/Python/Go 基础指南 |
 | `yx-frontend-architecture` | 前端业务模块、组件边界、状态、表单与异步交互（React/Vue + TS） |
+| `yx-project-init` | 推荐手动 `/yx-project-init`；明确要求在指定目标实际建项目时也可自动加载。咨询、模拟、kickoff 和缺目录不触发。初始化包括：仓库形态（单服务 / monorepo / 独立发布库 / 移动应用）与交付形态（发服务 / 发 App / 发库）判定，monorepo 的目录组织、编排层与版本线模型，官方脚手架出代码基线，再落位 git、`.agents/`、AGENTS.md、docs 布局、版本起点与发版记录 |
 | `yx-api-design` | HTTP API 契约、资源命名、分页、错误、幂等与兼容性 |
 | `yx-database-design` | 关系型表、约束、索引、事务策略与可演进迁移（MySQL/PostgreSQL） |
 | `yx-docs` | 文档读取与写作：分形布局（单服务/monorepo/模块）、产品/技术/使用文档、决策记录（notes）、发版记录（docs/releases/） |
 | `yx-task-kickoff` | 任务启动：类型判类（迭代/大任务/小任务/修 bug/继续任务）与开分支、worktree 决策清单 |
 | `yx-task-wrapup` | 任务收尾：正常完成/中止不合入/迭代收尾清单，文档同步检查与分支、worktree 清理 |
-| `yx-release` | 发版流程：semver 与版本策略判定（统一/独立/服务级）、发版记录迁移、tag 与渠道发布（包管理器或部署流水线）；版本落位分技术栈参考（npm/Maven/Python/Go） |
+| `yx-release` | 发版流程：semver 与版本策略判定（统一 / 独立 / 多线 + 固定组）、发版记录迁移、tag 与渠道发布（包管理器、部署流水线或应用商店）；版本落位分技术栈参考（npm/Maven/Python/Go） |
 
 各 skill 互相按任务显式协作（改契约加载 yx-api-design、改模型加载 yx-database-design），不自动依赖。
 
@@ -77,7 +78,7 @@ claude plugin marketplace add leiax00/yushe-agent-kit
 claude plugin install yushe-agent-kit@yushe-agent-kit
 ```
 
-详见 [docs/usage/install.md](docs/usage/install.md)；DSH 发现机制与排障见 [docs/usage/dsh-discovery.md](docs/usage/dsh-discovery.md)。未核实目录约定的目标（opencode/codex/gemini）CLI 会拒绝安装，核实后在 [src/cli/targets/registry.js](src/cli/targets/registry.js) 登记映射。
+详见 [docs/usage/install.md](docs/usage/install.md)；DSH 发现机制与排障见 [docs/usage/dsh-discovery.md](docs/usage/dsh-discovery.md)。未核实目录约定的目标（opencode/codex/gemini）CLI 会拒绝安装，核实后在 [src/cli/targets/registry.ts](src/cli/targets/registry.ts) 登记映射。
 
 ## 维护原则
 

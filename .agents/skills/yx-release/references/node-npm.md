@@ -24,7 +24,7 @@ npm version --no-git-tag-version X.Y.Z
 ## 渠道发布
 
 - 发布前 `npm pack --dry-run` 核对 `files` 载荷与实际交付一致（新增目录 / 资源类型漏登记在这里暴露）。
-- `npm publish`；首次发布 scoped 包确认 `publishConfig.access` 已设为 public；开启 2FA 的账号备好一次性验证码。
+- `npm publish`；先核对目标 registry 和访问级别；只有明确公开分发才设 `public`，scope 本身不决定公开性；开启 2FA 的账号备好一次性验证码。
 - 灰度：`npm publish --tag next`，验证 `npm dist-tag ls <pkg>` 后再考虑把 latest 指过去。
 - 发布后 `npm view <pkg> version` 核验；npm 不允许覆盖已发布版本，发错只能发新 patch 或 `npm deprecate` 标记。
 

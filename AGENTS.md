@@ -15,6 +15,7 @@
 - `.agents/notes/` — 决策记录（`{生命周期}/{class}/yyyy-mm-dd-主题.md`，规范见 `yx-docs` skill 的 notes 参考）。
 - `.agents/skills/<name>/references/` — 正文细则，按主题拆文件；每行路由条目只对应一个主题。
 - `.agents/skills/<name>/references/common/` — 跨语言原则（架构原则、可读性/简洁设计等）；语言专属细则放 `references/<lang>/`。
+- `.agents/skills/<name>/scripts/` — 技能自带的辅助脚本（如初始化前的目录预检）：随 `.agents/skills/` 整体分发，默认只读；会写入的脚本必须在对应参考里写明触发条件与影响。
 - `docs/USAGE.md`、`AUTHORING.md` — 使用与编写规范，修订 skill 结构时同步更新（USAGE 已拆为 `docs/usage/`，编写规范在 `docs/standards/skill-authoring.md`）。
 
 ## 内容编写规则

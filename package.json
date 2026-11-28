@@ -46,6 +46,7 @@
   "scripts": {
     "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json && npm run build:client",
     "dev": "tsx src/bin/yak.ts",
+    "test": "node --test tests/*.test.mjs",
     "prepublishOnly": "npm run build",
     "build:client": "node scripts/build-client.mjs",
     "check:client": "tsc -p tsconfig.client.json",
