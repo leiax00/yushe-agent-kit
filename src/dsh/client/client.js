@@ -619,9 +619,6 @@ var YusheAgentKitClient = (() => {
 .z-70 {
   z-index: 70;
 }
-.z-\\[1001\\] {
-  z-index: 1001;
-}
 .z-\\[1101\\] {
   z-index: 1101;
 }
@@ -1371,6 +1368,12 @@ body[data-ds-dark-theme] .yak-tabs::before, body[data-ds-dark-theme] .yak-tabs:n
   }
 }
 @layer base {
+  .yak-ui, .yak-ui *, .yak-ui ::before, .yak-ui ::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    border: 0 solid;
+  }
   .yak-ui, .yak-ui button, .yak-ui input, .yak-ui select {
     font: inherit;
     color: inherit;

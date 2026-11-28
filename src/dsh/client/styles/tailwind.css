@@ -19,6 +19,15 @@
 
 /* 只作用于本插件自己渲染的节点（各入口与 portal 浮层都带 .yak-ui）：不抢宿主的全局样式。 */
 @layer base {
+  /* 限定作用域的 reset（preflight 里与盒模型相关的几条）：Tailwind 的边框 / 外边距 / 内边距工具类
+     默认建立在「元素本来没有边框、没有内外边距」之上。不补这几条，`border-dashed` 会让
+     另外三边回落到浏览器默认的 3px 边框（技能卡曾因此多出一圈虚线框）。只作用于插件自己的节点。 */
+  .yak-ui, .yak-ui *, .yak-ui ::before, .yak-ui ::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    border: 0 solid;
+  }
   .yak-ui, .yak-ui button, .yak-ui input, .yak-ui select {
     font: inherit;
     color: inherit;
