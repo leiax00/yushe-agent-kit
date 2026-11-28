@@ -11,9 +11,9 @@
  * cached catalogs.
  */
 import { basename, dirname, join } from 'node:path'
-import { skillLineOf, type SkillLine } from '../config/kit-config.js'
+import { skillLineOf, type SkillLine } from '../../config/kit-config.js'
 import { kitSkillDir, loadKitSkill, scanKitSkills, type KitSkillEntry } from './catalog.js'
-import type { SkillCandidate, SkillControl, KitContext } from '../types.js'
+import type { SkillCandidate, SkillControl, KitContext } from '../../types.js'
 
 const PROVIDER = 'yushe-agent-kit'
 /** Bundled-like rank: project (200) and user (400) same-name skills win. */

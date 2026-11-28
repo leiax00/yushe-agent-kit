@@ -5,7 +5,7 @@
  */
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { SKILLS_ROOT } from '../paths.js'
+import { SKILLS_ROOT } from '../../paths.js'
 
 /** A skill directory whose SKILL.md parsed: its declared name and description. */
 export interface KitSkillSummary {

@@ -10,8 +10,8 @@
  * defaults (every shipped skill on).
  */
 import { registerSkillsProvider } from './provider.js'
-import { DEFAULT_KIT_CONFIG, skillLinesOf, type KitConfigService, type KitConfigSnapshot } from '../config/kit-config.js'
-import type { KitContext } from '../types.js'
+import { DEFAULT_KIT_CONFIG, skillLinesOf, type KitConfigService, type KitConfigSnapshot } from '../../config/kit-config.js'
+import type { KitContext } from '../../types.js'
 
 export const inject = ['skills']
 

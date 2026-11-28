@@ -8,7 +8,7 @@
  * Types stay local and dependency-free: rows use the same structural shape
  * the agent-preset registry validates (`PresetDefinition`).
  */
-import type { ResolvedRoute } from '../config/kit-config.js'
+import type { ResolvedRoute } from '../../config/kit-config.js'
 
 /** Serialized loader JavaScript expression (YAML `!!js` equivalent). */
 export interface JsExpr {

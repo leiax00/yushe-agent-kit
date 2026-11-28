@@ -83,6 +83,10 @@ Plugin Manager 的套件卡片下有四行，其中包根行与套件同名（�
 - 从旧版升级须重启宿主（Config 多了 `skills` 节、route 是新加的）；宿主半未重启时技能页提示"尚未就绪"，预设页照常可用。
 - 验证：jsdom harness（真实 cordis / Host SettingsForms / ConfigForms）在自动保存改版后重写为 287 项全过，含宿主半的配置解析、逐技能覆盖、坏技能目录、清单 route；宿主 `readPluginMeta` 复核四行 zh 标题。落位另用宿主真实的插件页组件跑过一遍（DSH 仓库的 vitest 台架：真实 `SlotRegistry` / 配置账本 / 设置通道 + 本包真实的浏览器半）：插件页上恰好一节配置卡片（两个页签，位于简介与组件列表之间），配置中心行与规则行没有「配置」按钮，技能行与预设行各有一个、点开是只含本组件编辑器的详情页，全程无控制台报错。明暗主题下的实际观感未验证（本机无浏览器控制）。
 
+## 宿主半目录整理：组件行归入 components/（2026-11-28）
+
+用户建议把各组件收进一个统一目录。`src/dsh/` 现分四块：配置中心行自己的代码（`index.ts`、`cordis/`、`config/`、`locale/`）、`components/{skills,rules,presets}/`（各组件的 `locale/` 就近放在组件内）、`client/`（前端工程，它不是组件而是三个入口共用的界面）。对外导出路径（`./skills` 等）与行 id 不变，只动仓库内布局；`package.json` 的 `files` 同步加上 `src/dsh/components/`。
+
 ## 浏览器半重写为前端工程（TypeScript + JSX + Tailwind v4，2026-11-27）
 
 用户要求：不做「手写一个 client.js」，而是像 we-portal 那样做成工程——组件化、合理的代码结构、国际化，并参考甚至复用它的组件（WeTip / WeSelect）。

@@ -30,7 +30,7 @@ import {
   type SkillLine,
   type SkillsConfigSection,
 } from './kit-config.js'
-import { scanKitSkills } from '../skills/catalog.js'
+import { scanKitSkills } from '../components/skills/catalog.js'
 import { registerCatalogRoute, type CatalogSkill } from './route.js'
 
 /** Structural context surface this entry touches. */

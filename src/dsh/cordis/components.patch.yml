@@ -8,7 +8,7 @@
 # independently toggleable; the skills and presets rows consume the kitConfig
 # service through a soft inject and fall back to built-in defaults when the
 # config row is off. Preset definitions are built in code
-# (src/dsh/presets/), not in YAML patch files.
+# (src/dsh/components/presets/), not in YAML patch files.
 - insert:
     - id: yushe-agent-kit
       name: '@leiax00/yushe-agent-kit'

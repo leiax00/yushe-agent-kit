@@ -39,7 +39,7 @@ dsh plugin add @leiax00/yushe-agent-kit    # 发布后；开发期 dsh plugin ad
 0. 从不含技能配置的版本升级后 MUST 重启宿主：Config 多了 `skills` 节、清单 route 是新加的，浏览器半刷新即生效但宿主半要重启才加载；未重启时技能页提示"尚未就绪"，预设页照常可用；
 1. 用 `add` 子命令，MUST NOT 用 `install` 或尾部跟路径参数——注册 bundle 的 reconcile 只在"本次新增的依赖"上生效，依赖已存在时 `add` 也不会补注册，需先 `remove` 再 `add`；
 2. 注册后**新开会话**才装载（已开的会话保留启动时的插件状态）；关闭组件行则对应能力移除，新会话即失效；
-3. 历史 `yushe-user-rules` 插件与 rules 组件行勿同开（项目规则会被注入两遍）；该插件已并入本包（`src/dsh/rules-engine/`），不再单独存在；
+3. 历史 `yushe-user-rules` 插件与 rules 组件行勿同开（项目规则会被注入两遍）；该插件已并入本包（`src/dsh/components/rules/`），不再单独存在；
 4. 旧版 CLI 装过的用户级 skills 软链（`~/.dsh/skills/yx-*`）会覆盖插件同名 skill，doctor 会告警建议删除。
 
 ## Claude Code：插件市场（仅 skills）

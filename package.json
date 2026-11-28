@@ -7,12 +7,12 @@
   "main": "./dist/dsh/index.js",
   "exports": {
     ".": "./dist/dsh/index.js",
-    "./skills": "./dist/dsh/skills/entry.js",
-    "./skills/locale/*.json": "./src/dsh/locale/skills/*.json",
-    "./rules": "./dist/dsh/rules/entry.js",
-    "./rules/locale/*.json": "./src/dsh/locale/rules/*.json",
-    "./presets": "./dist/dsh/presets/entry.js",
-    "./presets/locale/*.json": "./src/dsh/locale/presets/*.json",
+    "./skills": "./dist/dsh/components/skills/entry.js",
+    "./skills/locale/*.json": "./src/dsh/components/skills/locale/*.json",
+    "./rules": "./dist/dsh/components/rules/entry.js",
+    "./rules/locale/*.json": "./src/dsh/components/rules/locale/*.json",
+    "./presets": "./dist/dsh/components/presets/entry.js",
+    "./presets/locale/*.json": "./src/dsh/components/presets/locale/*.json",
     "./client": "./src/dsh/client/client.js",
     "./locale/*.json": "./src/dsh/locale/*.json"
   },
@@ -33,6 +33,7 @@
   "files": [
     "dist/",
     "src/dsh/cordis/",
+    "src/dsh/components/",
     "src/dsh/client/",
     "src/dsh/locale/",
     ".claude-plugin/",

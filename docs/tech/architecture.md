@@ -10,6 +10,16 @@
 
 | 载体 | 性质 | 加载方式 | 适合的内容 |
 |---|---|---|---|
+DSH 插件的源码布局（`src/dsh/`）：
+
+| 目录 | 内容 |
+|---|---|
+| `index.ts`、`cordis/` | 配置中心行（包根行）的入口与装配方 |
+| `config/` | 配置中心行自己的宿主半：kit Config、技能清单只读 route |
+| `components/` | 三个组件行各占一个子目录：`skills/`、`rules/`、`presets/`，各自的 `locale/` 就近放在组件内 |
+| `client/` | 配置界面的前端工程（三个入口共用），编译成单文件 `client.js` |
+| `locale/` | 配置中心行自己的词典 |
+
 | `.agents/rules/*.md` | 强制约定 | **机制注入**（DSH 经 kit 整体插件的 rules 组件；Claude Code 原生支持），可选 frontmatter 门控（`alwaysApply`/`paths`） | 每会话必守的底线、按文件类型触发的强制规则 |
 | `.agents/skills/<name>/` | 领域知识 | **模型按任务加载**（SKILL.md 路由 + references 条件加载） | 触发条件在用户消息中可见的任务型知识 |
 

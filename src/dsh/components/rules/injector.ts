@@ -7,8 +7,8 @@
  */
 import { makeRuleInjector } from './engine/engine.js'
 import { scanRules, scanRulesDir, type ProjectRules, type Warn } from './engine/scan.js'
-import { RULES_ROOT } from '../paths.js'
-import type { KitContext } from '../types.js'
+import { RULES_ROOT } from '../../paths.js'
+import type { KitContext } from '../../types.js'
 
 /** Combine project rules and unshadowed kit defaults for one session cwd. */
 async function loadRules(cwd: string, signal: AbortSignal | undefined, warn: Warn): Promise<ProjectRules> {

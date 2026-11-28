@@ -24,7 +24,7 @@ import {
   type PresetFallbackRoute,
   type PresetsConfigSection,
   type ResolvedRoute,
-} from '../config/kit-config.js'
+} from '../../config/kit-config.js'
 import { buildPresetDefinitions, type PresetDefinition, type ResolvedPresetsConfig } from './skeleton.js'
 
 /** Structural context surface this entry touches. */
