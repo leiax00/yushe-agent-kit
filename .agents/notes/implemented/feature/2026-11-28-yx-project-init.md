@@ -1,6 +1,6 @@
 # yx-project-init：按 kit 约定初始化新项目
 
-> 状态：proposed ｜ 提出于 2026-11-28
+> 状态：implemented ｜ 提出于 2026-11-28
 
 ## 背景
 

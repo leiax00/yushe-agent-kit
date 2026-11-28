@@ -37,7 +37,7 @@ DSH 插件的源码布局（`src/dsh/`）：
 - `yx-task-kickoff` / `yx-task-wrapup`：任务启动与收尾流程（类型/场景判类，成对使用）
 - `yx-release`：发版流程（版本决策与策略判定含多线 + 固定组、记录迁移、tag 与渠道发布；版本落位分技术栈参考 npm/Maven/Python/Go，另含服务部署型与应用商店型发版）
 
-设计约定（详见 [skill 编写规范](../standards/skill-authoring.md)）：入口纯路由 ≤100 行、references 一文件一主题、RFC 2119 强度、诚实标注成熟度。
+设计约定（详见 [skill 编写规范](../standards/skill-authoring.md)）：入口纯路由 ≤100 行、references 一文件一主题、RFC 2119 强度、诚实标注成熟度；可执行检查放技能的 `scripts/`，默认只读。
 
 ## 决策记录
 
