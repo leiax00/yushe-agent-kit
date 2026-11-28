@@ -54,7 +54,7 @@ claude plugin install yushe-agent-kit@yushe-agent-kit
 
 行为与边界：
 
-1. `plugin.json` 的 `skills` 指向包内 `.agents/skills/`，全套 8 个整体分发，不可拆分（skill 间相对路径引用依赖全套在位）；
+1. `plugin.json` 的 `skills` 指向包内 `.agents/skills/`，全套 9 个整体分发，不可拆分（skill 间相对路径引用依赖全套在位）；
 2. **rules 不走此通道**：Claude Code 插件组件没有 rules 形态，需要 rules 时用 yak CLI（用户级 `install claude` 或项目级 `install claude .`）；
 3. 与 yak CLI 的 skills 通道**二选一**：同开 = 同名 skill 双源（插件副本 + `~/.claude/skills/` 软链并存），doctor 只诊断 yak 侧现场；
 4. 更新：`claude plugin marketplace update yushe-agent-kit` 刷新市场目录，`claude plugin update yushe-agent-kit` 更新插件；本仓库发版时同步 bump `.claude-plugin/plugin.json` 的 `version`（Claude Code 以该字段变化判定用户侧更新，漏 bump 用户停在旧版）；
