@@ -2,7 +2,7 @@
 
 ## 新增
 
-- `yx-project-init` skill：新项目初始化流程——判定仓库形态（单服务 / monorepo / 独立发布库 / 移动应用）与交付形态（发服务 / 发 App / 发库），用官方脚手架（Spring Initializr、create-vite、uv init、go mod init、flutter create / create-expo-app 等）生成代码基线，再按 kit 约定落位 git、`.agents/`（经 yak 项目级安装）、AGENTS.md、docs 最小集、版本起点 0.1.0 与发版记录；多单元组织参考给出 `apps/` + `packages/` 角色轴、`<领域>-<角色>` 命名、平铺 → 按领域分组 → 拆仓的规模阶梯、每种栈的编排层（Java 每条版本线一个聚合器 + parent、pnpm / uv workspace、go.work）、多线版本模型、前端与服务对应关系与网关 / BFF 触发点、前后端拆仓判据；决策一次问全，只建有内容的文件，不 tag 不发版
+- `/yx-project-init` 初始化单服务、库、App 或混合 monorepo。首选手动调用；明确要求在指定目标实际建项目时也可自动加载。写入前先检查目录、列出计划；已有团队规则或技能冲突时停止，不覆盖。初始化不发版。
 - `yx-release` 应用商店型发版参考：发 App 的版本语义（版本号 + build 号，商店提交不可复用、不可回滚）、独立版本线与 `mobile/vX.Y.Z` tag、渠道流程（构建 → 内测 → 商店提交 → 核验）、商店文案取自发版记录的变更记录、升级路径写最低系统版本与服务端兼容窗口
 
 ## 修复

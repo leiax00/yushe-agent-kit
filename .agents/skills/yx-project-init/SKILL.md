@@ -1,6 +1,6 @@
 ---
 name: yx-project-init
-description: 新项目初始化：判定仓库形态（单服务 / monorepo / 独立发布库 / 移动应用）与交付形态（发服务 / 发 App / 发库），用官方脚手架生成代码基线，再按 kit 约定落位 git、.agents/、AGENTS.md、docs/ 布局、版本起点与发版记录，使仓库直接具备走 kickoff → wrapup → release 的条件；monorepo 的目录组织、编排层与版本线模型一并给出。用于用户说"新建项目 / 初始化仓库 / 搭脚手架 / 起 monorepo / 起一个服务"时加载；存量项目补齐不在范围。
+description: 新项目初始化向导：确认仓库形态和技术栈，生成可运行的骨架并落位项目约定。首选用户手动调用；仅当用户明确要求在指定目录或仓库实际执行新项目初始化、创建脚手架时，才自动加载。架构咨询、评估、模拟、缺少 .agents/ 或 docs/、日常任务 kickoff 都不是触发条件；不用于改造存量项目。
 ---
 
 # 项目初始化
@@ -20,11 +20,11 @@ description: 新项目初始化：判定仓库形态（单服务 / monorepo / �
 
 ## 执行步骤
 
-1. **收集信息**（只读）：目标目录是否存在、是否为空、是否已是 git 仓库；本机已装的工具链版本（node / java / uv / go 等，与所选栈对应）；`yak` 是否可用（`npx @leiax00/yushe-agent-kit --version`）。目录非空且已有代码 → 不是初始化场景，停下说明。
-2. **一次问全**：按[形态判定](references/shape.md)整理决策清单——仓库形态、交付形态、版本策略、技术栈与版本、单元名与坐标（`<领域>-<角色>`；包名 / groupId+artifactId / module path）、编排层、`.agents/` 落位的目标工具、是否 `git init` 与首提交、库的 LICENSE 与 scope——一张清单问完，答复后不再中途询问；只有清单之外的情况（initializer 失败、工具版本不满足）才再问。
-3. **代码基线**：按[代码基线](references/baseline.md)本次栈的小节运行 initializer，完成"生成后调整"清单；验证基线可构建 / 可运行，失败如实报告不进入下一步。
-4. **约定落位**：按[约定落位](references/landing.md)执行清单：git → `.agents/` → AGENTS.md → README → docs 最小集 → 版本起点 → `.gitignore` 核对 → 首提交（如已授权）。
-5. **验收**：跑落位参考的验收项（`yak doctor`、docs 内链有效、构建命令可运行、kickoff 可直接开始）；验证过的与未验证的分开记录。
+1. **只读预检**：先明确目标绝对路径，按[目录预检](references/landing.md#目录预检)区分空目录、新生成骨架、存量项目或冲突。仅探测已安装工具，不用 `npx` 下载包做探测。询问、模拟或评审只给预览，不建文件、不安装、不提交。
+2. **一次问全**：按[形态判定](references/shape.md)整理决策清单——仓库形态、交付形态、版本策略、技术栈与版本、单元名与坐标（`<领域>-<角色>`；包名 / groupId+artifactId / module path）、编排层、`.agents/` 落位的目标工具、是否 `git init` 与首提交、库的 LICENSE 与发布可见性——列出实际路径、将新增或修改的文件以及可能的宿主安装影响，一张清单问完；只执行确认的项目；只有清单之外的情况（initializer 失败、工具版本不满足）才再问。
+3. **代码基线**：按[代码基线](references/baseline.md)本次栈的小节运行 initializer，完成"生成后调整"清单（经确认接手的新骨架跳过生成器，只补缺）；验证基线可构建 / 可运行，失败如实报告不进入下一步。
+4. **约定落位**：按[约定落位](references/landing.md)执行清单：git → `.agents/` → AGENTS.md → README → docs 最小集 → 版本起点 → `.gitignore` 核对。
+5. **验收**：跑落位参考的验收项（`yak doctor`、docs 内链有效、构建命令可运行、kickoff 可直接开始）；验证过的与未验证的分开记录；通过后才执行已获授权的首提交。
 6. **汇报**：仓库路径与形态、基线命令与版本、落位文件清单、验证状态、未做的事（未 tag、未推送、未发版）；下一个任务从 **yx-task-kickoff** 开始。
 
 ## 通用边界

@@ -76,7 +76,7 @@ npx @leiax00/yushe-agent-kit list               # 资源与映射清单
 
 1. **默认用户级**（装一次对全部项目生效）：dsh = 确保整体插件已装；claude = skills 软链 + rules 复制；
 2. **项目级**用 `install <target> <path>`（`.` 或绝对/相对路径，等价 `--project`）：kit 全量复制到该项目 `.agents/`（随 git 走、团队同版本）——Claude Code 软链 `.claude/{skills,rules}` 指向它；DSH 下项目内容以更高优先级覆盖插件（skills rank 200 > 600，rules 同名文件项目侧胜出）；
-3. `--copy` 强制复制替代软链；工具目录下的实体内容判 conflict 不覆盖；重复 install 幂等；项目级是整体安装（skill 相对路径引用依赖全套在位），不提供部分安装。
+3. `--copy` 强制复制替代软链；工具目录下的实体内容判 conflict 不覆盖；重复 install 幂等；项目级是整体安装（skill 相对路径引用依赖全套在位），不提供部分安装。注意：项目级 `.agents/` 下同名的 kit **实体副本**会直接刷新，不会与本地定制合并——初始化新项目前先按[目录预检](../../.agents/skills/yx-project-init/references/landing.md#目录预检)检查；
 
 ## 开发期（仓库直跑）
 

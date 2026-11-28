@@ -1,131 +1,81 @@
 # 代码基线
 
-代码基线 = 官方 initializer 生成的可构建、可运行骨架。本参考只给**每个栈的 initializer 选型、版本载体与"生成后调整"清单**；模块目录、分层与命名约定以 yx-backend-architecture / yx-frontend-architecture 为准，这里只指出"调整到哪"，不重定义。多栈仓库只读命中栈的小节。
+按确认的技术栈选本页对应小节。目标是生成一个能验证的最小入口，不是填满业务分层。框架自己的生成器负责起步；没有适用的生成器时才写最小入口。多单元的编排参考[多单元组织](monorepo.md)。
 
-成熟度（与 yx-backend-architecture 的覆盖度一致）：Java 完整；Node/TypeScript、Python、Go 为基础指南——initializer 命令与版本载体确定，模块级目录约定待对应栈指南充实后再补；移动端只到"版本载体 + 官方入口"一级。不冒充已验证。
+## 使用前提
 
-## 通用规则
+- 先核实工具链、生成器版本、参数和目标路径，说明联网、下载安装或运行脚本的影响。若生成器可自行创建 Git 或提交，按已获授权关闭这些行为；做不到时先停，不用事后删除历史来补救。
+- 在已确认的新目录生成。已有生成结果不要再次运行 initializer；只按[目录预检](landing.md#目录预检)确认后的范围补缺。
+- 把实际使用的工具、版本、执行过的命令和结果写入交付说明；命令示例、目录检查和成功下载都不能替代构建测试。
+- 示例起始发布版本为 `0.1.0`；Go 不造版本文件，移动应用另有 build 号。初始化不打 tag、不发版。
+- 已实测的范围（2026-11-28）：JDK 21 / Boot 4.2.0 的 Initializr 归档、两个服务消费同仓框架的 Maven 根 `verify`；Node 24 / pnpm 11 中两个按领域分组的 Web 从同仓 UI 导入后做 Vite 生产构建。不等于各栈 initializer、部署或发布渠道都已验证。
+- 不预建业务模块、API、数据库或框架层；发生真实业务需求时加载对应架构 skill。
 
-1. **命令先核实再用**：initializer 的参数随版本变化，执行前 `--help`（或官方文档）核对当前版本的参数名；未核实的命令不写成保证。
-2. **版本载体置于 0.1.0**：initializer 默认值（如 `0.0.1-SNAPSHOT`、`0.0.0`）统一改为 `0.1.0`，首次发版由 yx-release 执行；Go 无版本文件，跳过；移动端的 build 号另记。
-3. **生成后先验证基线**：跑该栈的构建 / 测试命令，失败不进入约定落位。
-4. **不预建空目录**：生成器没给的层（如 Java 的 `domain/`、前端的 `features/`）有真实职责时再建；只调整生成结果与 kit 约定冲突之处，不为"整齐"重排。
-5. **库与服务分叉点**：服务 `private: true`（Node）/ 不发布；库要有 `files`、`publishConfig`（scoped 包 `access: public`）或 Maven `distributionManagement`，发布门禁由 yx-release 的技术栈参考定义，这里只保证字段在场。
-6. **多单元**：≥2 个同栈单元或共享库时的编排层（聚合器 / workspace）、版本线与目录组织见[多单元组织](monorepo.md)，本参考每个单元单独适用。
+## Node / TypeScript
 
-## Node / TypeScript（pnpm 优先，npm 同理）
+版本载体是 `package.json` 的 `version`。前端起步可用 Vite 官方 `pnpm create vite <dir> --template react-ts` 或 `vue-ts`，使用与本机 Node 兼容、经确认的模板版本。后端选已确认的框架 initializer；无框架的服务或库可用 `pnpm init`，加一个真实可运行或可 import 的入口。
 
-成熟度：基础指南。版本载体：`package.json` 的 `version`。
-
-**initializer 选型**
-
-| 单元 | 命令 | 说明 |
-|---|---|---|
-| 前端应用（React / Vue） | `pnpm create vite <dir> --template react-ts`（或 `vue-ts`） | Vite 官方模板；框架版本取模板当前默认，不指定过时版本 |
-| 后端服务 | 所选框架的官方 CLI（如 Nest：`npx @nestjs/cli new <dir>`）；无框架时 `pnpm init` | Node 后端没有统一官方脚手架；无框架时由 agent 按 yx-backend-architecture 的 TypeScript 指南写**最小可运行入口**（一个入口文件 + 对应 scripts），不生成多层目录 |
-| 库 / SDK | `pnpm init` | 无官方脚手架；入口、构建与 `exports` 按库的实际消费方式定（ESM 优先，`type: module`） |
-| monorepo 容器 | 根 `pnpm init` + `package.json` 声明 `"workspaces": ["apps/*", "packages/*"]`，或 `pnpm-workspace.yaml`；或 Turborepo 官方 `pnpm create turbo <dir>` | 需要任务编排（缓存、依赖图）时才引入 Turborepo；Nx / Lerna 等按团队既有偏好，未选用不引入；单单元不建 |
-
-**生成后调整**
-
-- `package.json`：`name`（库含 scope）、`version` 改 `0.1.0`、`engines.node` 对齐本机 LTS；scripts 至少有 `build`、`test`、`lint`、`typecheck`（发版门禁与 yx-release 的 Node 参考对应）；库补 `files`、`publishConfig`，服务补 `private: true`。
-- 前端：路径别名（`@/` → `src/`）在 `tsconfig` 与 Vite 配置里同步；请求适配层、业务模块目录在写第一个请求 / 第一个功能时按 yx-frontend-architecture 的结构参考建立，Vite 模板自带的示例页可删。
-- monorepo：各单元 `name` 用 `@<scope>/<unit>`，单元间依赖用 `workspace:` 协议；共享包 `private: true`，有版本号但不单独发版（见[多单元组织](monorepo.md)）；根 scripts 用递归执行（`pnpm -r build`）。
-- `pnpm-lock.yaml` 随安装生成，一并提交。
-
-**基线验证**：`pnpm install && pnpm build && pnpm test`（无测试框架时至少 `build` + `typecheck`）。
+- npm 的 `package.json#workspaces` 与 pnpm 的配置**不可互换**。选择 pnpm 时在根 `pnpm-workspace.yaml` 声明成员；按目录深度和实际成员选择 glob 或显式路径，验收方法见[多单元组织](monorepo.md)的编排层一节。
+- 应用和禁止发布的同仓 UI 包设 `private: true`。scope 只表示命名空间，不决定是否公开。要发包时另行确认 registry、访问权限、消费者及 `exports`/`files`；不得把 `access: public` 当通用默认。
+- pnpm 同仓消费方在自己的 dependencies 声明形如 `"@team/ui": "workspace:*"`；由实际代码 import 并构建验证。共享包要不要单独发版由发布策略决定。
+- `engines.node` 按选定的兼容范围；有 TypeScript 路径别名时，工具和运行时/打包器配置保持一致。保留所选包管理器的锁文件，不混用锁。
+- **验证**：运行模板实际提供的 build、test、typecheck 等有意义的命令。无测试时注明，不造永远返回成功的 script。workspace 根构建前先比对成员清单；否则“构建成功”可能只是漏掉了应用。
 
 ## Java / Spring Boot（Maven）
 
-成熟度：完整（模块目录见 yx-backend-architecture 的 Java 结构参考）。版本载体：`pom.xml` 的 `<version>`。
+架构细则由 yx-backend-architecture 的 Java 指南提供。**架构规范的覆盖度不等于某个 Boot/JDK/生成器组合已经验证。** 版本载体是服务项目的 Maven 版本；有 parent 时区分项目版本与 parent 版本。
 
-**initializer 选型**：Spring Initializr（官方，HTTP 或 IDE 等价）：
+**Spring Initializr 示例**：单元/目录名与 artifactId 是 `order-api`，Java 包名另取合法标识符 `ai.yushe.order.api`。先从 `https://start.spring.io/metadata/client` 核实能生成的稳定 Boot 版本、Java 版本和依赖 id，并确认联网，再执行。在 Bash 中设置 `BOOT_VERSION` 为商定版本、`ZIP` 为本次独占临时目录内未使用的归档路径、`DEST_PARENT` 为目标单元的已确认父目录（如 `apps/order`）。
 
 ```bash
-curl -fsSL https://start.spring.io/starter.zip \
-  -d type=maven-project -d language=java -d baseDir=<dir> \
-  -d groupId=<groupId> -d artifactId=<artifactId> -d name=<name> \
-  -d packageName=<groupId>.<artifactId> -d javaVersion=21 \
-  -d bootVersion=<当前稳定版> -d dependencies=web,validation,actuator \
-  -o <dir>.zip && unzip -q <dir>.zip -d <dir> && rm <dir>.zip
+# baseDir 已在归档内生成 order-api/；解压到父目录，而不是再解压到 order-api/。
+(
+  set -eu
+  : "${BOOT_VERSION:?}" "${ZIP:?}" "${DEST_PARENT:?}"
+  test -d "$DEST_PARENT" && test ! -e "$DEST_PARENT/order-api" || exit 1
+  test ! -e "$ZIP" && test ! -L "$ZIP" && test ! -L "$DEST_PARENT/order-api" || exit 1
+  curl -fsSL -G https://start.spring.io/starter.zip \
+    --data-urlencode type=maven-project --data-urlencode language=java \
+    --data-urlencode baseDir=order-api --data-urlencode groupId=ai.yushe \
+    --data-urlencode artifactId=order-api --data-urlencode name=order-api \
+    --data-urlencode packageName=ai.yushe.order.api --data-urlencode version=0.1.0 \
+    --data-urlencode javaVersion=21 --data-urlencode "bootVersion=$BOOT_VERSION" \
+    --data-urlencode dependencies=web -o "$ZIP"
+  unzip -q "$ZIP" -d "$DEST_PARENT"
+  test -f "$DEST_PARENT/order-api/pom.xml"
+  test -d "$DEST_PARENT/order-api/src/main/java/ai/yushe/order/api"
+)
 ```
 
-- `bootVersion` / `javaVersion` 以 Initializr 当前元数据（`https://start.spring.io/metadata/client`）为准，取本机已装的 LTS；不默认升级本机 JDK。
-- 依赖只选基线必需项；MyBatis-Plus 不在 Initializr 清单里，按其官方文档添加与 Boot 版本匹配的 `mybatis-plus-spring-boot3-starter`（版本以官方当前稳定版核实），持久化边界按 yx-backend-architecture 的 MyBatis-Plus 参考。
-- 多单元（≥2 个 Java 单元）：每个单元独立跑 Initializr，再把各服务的 `<parent>` 改指向应用线聚合器 `apps/pom.xml`（`relativePath`）；框架线在其自身聚合根下单独建 reactor。根聚合 pom 只做 `<modules>`，不做 parent——结构与 `versions:set` 的作用范围见[多单元组织](monorepo.md)第 4 节。
+- 同理，`device-api` 可用 `ai.yushe.device.api`。不可直接把含 `-` 的 artifactId 拼入 Java 包名。`web` 仅为 HTTP 服务示例；不初始化无需求的持久层与数据源。
+- 保留启动类和示例测试。Maven wrapper 存在时，在**生成的单元根**用 `./mvnw -B test`；wrapper 可能首次联网，不要求同时安装系统 Maven。多单元在根构建前分开决定聚合、parent/BOM、升版组，见[多单元组织](monorepo.md)。
+- **分别记录**元数据可访问、ZIP 可生成、源码路径和坐标正确、Maven 根构建、服务测试与框架消费。生成器网络失败时，手写 reactor 能验证聚合，但不能据此称 Spring Initializr 成功。
 
-**生成后调整**
+## Python（uv）
 
-- `<version>` 改 `0.1.0`（去掉 `-SNAPSHOT`；开发期是否用 SNAPSHOT 按团队约定，首次发版前冻结）。
-- 包结构：保留 Initializr 的根包与启动类，业务 package 按模块建立（`<module>/api`、`<module>/internal/{web,application,...}`），不为每层建 Maven Module；具体职责与依赖方向读 yx-backend-architecture 的 Java 结构参考。
-- 配置：`application.yml` 只保留基线项（端口、应用名、数据源占位），profile 划分与外部化配置按 Spring Boot 参考；不提交真实凭据。
-- 测试：保留 Initializr 的 `*ApplicationTests`，确保 `mvn test` 不依赖外部数据库（嵌入式或 mock）。
+基础指南。库用 `uv init --package <name>`；不需要打包的服务可用 `uv init <name>`；已选 Django 等框架则按其官方入口，不混用项目管理工具。版本一般在 `pyproject.toml` 的 `[project].version`；动态版本按所选构建后端核实。
 
-**基线验证**：`mvn -B -q test`（或 `./mvnw`），需要 JDK 与本机 Maven。
-
-## Python（uv 优先）
-
-成熟度：基础指南。版本载体：`pyproject.toml` 的 `[project] version`（`uv init --package` 默认 `0.1.0`，已是起点）。
-
-**initializer 选型**
-
-| 单元 | 命令 | 说明 |
-|---|---|---|
-| 库 / SDK | `uv init --package <name>` | 官方 CLI；src 布局 + 构建后端，直接可 `uv build` |
-| 服务 / 应用 | `uv init <name>`（不需要构建时）或 `uv init --package <name>`（要打包部署时） | 入口 `main.py` / `src/<name>/` 由 uv 生成；框架（FastAPI / Django）按其官方 CLI 另起时，只保留 uv 的 pyproject 约定 |
-
-- 无 uv 时：`python -m venv` + 手写 `pyproject.toml`（基础指南，不提供模板）；有既有工具链（poetry / hatch）按其官方命令，不在仓库里混用。
-
-**生成后调整**
-
-- `pyproject.toml`：`name`、`version` 0.1.0、`requires-python` 对齐本机；库确认 `[build-system]` 在场；服务补运行入口脚本。
-- 开发依赖：`uv add --dev pytest ruff`（按 yx-backend-architecture Python 指南的实际约定增减）；`uv.lock` 一并提交。
-- 业务模块目录在写第一个功能时建立，不预建 `api/ domain/ repository/` 空层。
-
-**基线验证**：`uv sync && uv run pytest`（无测试时至少 `uv run python -c "import <pkg>"`）。
+- `requires-python` 与实际运行时兼容，包需要可用的构建后端。开发依赖按需加，不为齐全引入框架。
+- 建 workspace 是为了联合解析/联调，不决定一起或独立升版。共享包由实际消费者在依赖中声明；若联调不需 workspace，保持独立项目即可。
+- **验证**：`uv sync` 后运行真实 pytest，或者运行已生成的脚本/对可安装包做导入检查。无测试不能报告为“测试通过”。
 
 ## Go
 
-成熟度：基础指南。版本载体：**无版本文件，tag 即版本**（yx-release Go 参考）。
+基础指南。先确定是一份 module 下的多个程序，还是需要单独依赖或分发的多个 module；不为每个二进制强建一个 `go.mod`。
 
-**initializer 选型**
-
-```bash
-go mod init <module-path>   # 库用仓库路径 github.com/<org>/<repo>；major ≥ 2 路径带 /vN
-```
-
-- 无官方脚手架；`cmd/<binary>/main.go`（服务）或包根入口（库）由 agent 按 yx-backend-architecture Go 指南写最小可运行入口；需要 HTTP 时选团队既有路由方案，不默认引入框架。
-- monorepo 内多模块：每个单元各自 `go mod init`，tag 走 per-module 前缀（yx-release Go 参考）。
-
-**生成后调整**
-
-- `go.mod` 的 `go` 指令对齐本机稳定版；依赖用 `go get` 拉取，`go mod tidy` 后提交 `go.sum`。
-- 服务与库的目录：服务 `cmd/<binary>/` 放入口、`internal/` 放实现；库以包根导出 API，不建 `internal/` 以外的分层占位。
-
-**基线验证**：`go build ./... && go test ./...`。
+- 新 module 用 `go mod init <module-path>`，服务可在 `cmd/<binary>/` 建最小运行入口，库提供可 import 的 API；`go mod tidy` 后保留实际生成的 `go.sum`。
+- 本地联调可用 `go.work`，并不规定产品版本策略。可供外部 `go get` 的嵌套 module 与内部服务 tag 的区别见[多单元组织](monorepo.md)；发模块时按 yx-release 的 Go 参考检查 major 后缀和目录前缀。
+- **验证**：在各 module 根运行 `go build ./...` 与 `go test ./...`，不要把不含 `go.mod` 的聚合目录当成单一 module 根。
 
 ## 移动应用（发 App）
 
-成熟度：只到"版本载体 + 官方入口"一级，模块组织待实际栈指南。版本载体随栈而异，**版本号与 build 号是两个字段**；发版渠道见 yx-release 的应用商店参考。
+基础导航，只覆盖官方入口与常见版本载体，不代表已验证签名、真机或上架。CLI 参数、SDK 要求按所选版本核实。
 
-| 栈 | 官方入口 | 版本载体 | 核实点 |
-|---|---|---|---|
-| Flutter | `flutter create --org <反向域名> --project-name <name> <dir>` | `pubspec.yaml` 的 `version: X.Y.Z+N`（+N 为 build 号） | `flutter create --help`；`flutter --version` |
-| React Native（Expo） | `npx create-expo-app@latest <dir>` | `app.json` / `app.config.*` 的 `expo.version`、`expo.android.versionCode`、`expo.ios.buildNumber` | Expo 官方文档的版本字段 |
-| React Native（原生 CLI） | `npx @react-native-community/cli init <name>` | Android `versionName` / `versionCode`（模块 `build.gradle(.kts)`）；iOS `CFBundleShortVersionString` / `CFBundleVersion`（`Info.plist`） | CLI 当前版本的 init 参数 |
-| 原生 Android | Android Studio 新建项目（无生成 App 模块的官方 CLI） | 同上 Android 两字段 | — |
-| 原生 iOS | Xcode 新建项目（无官方 CLI） | `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION`（build settings） | — |
+| 栈 | 官方入口 | 核对版本载体 |
+|---|---|---|
+| Flutter | `flutter create`（先核实 org、project name、平台） | `pubspec.yaml` 的 `version: X.Y.Z+N` |
+| React Native（Expo） | `create-expo-app` | Expo 配置中的 `version`、Android `versionCode`、iOS `buildNumber`；是否由构建服务管理需确认 |
+| React Native（原生 CLI） | `@react-native-community/cli init` | Android 模块 `versionName` / `versionCode`，iOS 的版本与构建号 |
+| 原生 Android / iOS | Android Studio / Xcode 新建项目 | Android 同上；iOS `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` 或项目已有版本源 |
 
-**生成后调整**
-
-- `version` 置 `0.1.0`，build 号从 1 起；两字段都随每次商店提交递增规则由 yx-release 应用商店参考定义。
-- 不引入状态管理、网络层、路由库：这些是首个功能任务的决定；模板示例页可删。
-- 多单元 monorepo 里的移动应用是 `apps/` 下的普通单元（`apps/mobile`），有自己的 `docs/services/mobile/releases/`，版本线独立于部署型单元。
-
-**基线验证**：Flutter `flutter analyze && flutter test`；RN / Expo `pnpm install && pnpm tsc --noEmit`（或模板自带 `test` 脚本）；原生以 IDE 构建通过为准，无 CLI 时不宣称已验证。
-
-## 边界
-
-- 本参考不替代各栈的架构规范：生成器给的分层、命名与 kit 约定冲突时，以 yx-backend-architecture / yx-frontend-architecture 为准调整，但只调冲突处。
-- 不在基线阶段引入 CI 配置、容器化、可观测性等"以后会用"的文件；它们在对应任务里按实际平台建立。
-- Gradle、Cargo 等未覆盖的工具链：核实其官方 initializer 与版本载体后按同一模式补充小节，不放占位。
+初始版本 `0.1.0` 与 build 号分别记录；商店发布与兼容策略由 yx-release 承载。验收按模板提供的测试、构建与模拟器/设备运行分别报告，不把 TS 类型检查当作原生构建，也不为了验证初始化而上传安装包。

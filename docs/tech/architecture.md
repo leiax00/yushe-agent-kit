@@ -33,7 +33,7 @@ DSH 插件的源码布局（`src/dsh/`）：
 - `yx-backend-architecture` / `yx-frontend-architecture`：实现与评审规范（Java 完整，TS/Python/Go 基础指南）
 - `yx-api-design` / `yx-database-design`：契约与数据设计
 - `yx-docs`：文档体系（结构/读/写/记录，含本仓库文档结构的定义）
-- `yx-project-init`：新项目初始化（仓库形态与交付形态判定、多单元组织、官方脚手架出代码基线、按 kit 约定落位 git / `.agents/` / AGENTS.md / docs / 版本起点）
+- `yx-project-init`：手动优先的新项目初始化（仓库形态与交付形态判定、多单元组织、官方脚手架出代码基线、按 kit 约定落位 git / `.agents/` / AGENTS.md / docs / 版本起点）
 - `yx-task-kickoff` / `yx-task-wrapup`：任务启动与收尾流程（类型/场景判类，成对使用）
 - `yx-release`：发版流程（版本决策与策略判定含多线 + 固定组、记录迁移、tag 与渠道发布；版本落位分技术栈参考 npm/Maven/Python/Go，另含服务部署型与应用商店型发版）
 

@@ -1,98 +1,73 @@
 # 多单元组织（monorepo）
 
-单服务用不到本文；仓库里有 ≥2 个单元（服务、前端、worker、网关、App）或共享库时读。组织原则一句话：**单元 = 版本线归属 = 部署物 = `docs/services/<同名>/`；目录按角色分，不按技术分；编排层只负责同仓源码依赖与一条命令构建，不承担版本语义。**
+同仓有多个应用、服务或共享库时读。先列产品实际交付什么、谁依赖谁，再决定目录、构建与版本策略。这是三个不同的决定：**可以一起构建而独立发版，也可以统一版本而只部署受影响的单元**。
 
-## 1. 角色轴：`apps/` 与 `packages/`
+## 1. 代码放哪：`apps/` 与 `packages/`
 
-| 目录 | 放什么 | 判据 |
+| 目录 | 判据 | 示例 |
 |---|---|---|
-| `apps/<unit>/` | 被部署或发布给外部的单元：后端服务、前端应用、worker、网关、BFF、移动应用 | 有自己的版本线与交付动作（部署 / 发商店） |
-| `packages/<lib>/` | 被同仓其他单元依赖的库：框架、基础组件库、共享 util、生成的 client | 被消费而不直接交付；可以"暂不发库" |
+| `apps/<unit>/` | 产物要部署运行或分发给最终用户 | 后端、管理端 Web、worker、网关、BFF、移动 App |
+| `packages/<lib>/` | 被代码依赖，而不是作为应用直接运行 | Java 框架、UI 组件、客户端 SDK；既可以仅同仓消费，也可以发布制品 |
 
-- **不按技术分组**（`java/`、`node/`、`backend/`、`frontend/`）：一个特性常跨栈，按技术分会把单元切到多个顶层目录，`目录名 = 单元名 = docs 目录名` 的对应也得查表，按路径判部署不再直接。
-- **不加第三条目录轴**（`services/` vs `apps/`）：它是交付形态（发服务 / 发 App），按单元记录（见形态判定），落成目录会与技术重合。
-- 技术靠**名字**辨识，不靠目录。
+这是 kit 对**新仓库**的默认布局，不是语言或工具的限制。不要为了将来可能有共享库而预建 `packages/`。前端不因为消费某后端就放在后端目录下，见第 6 节。
 
 ## 2. 单元命名
 
-`<领域>-<角色>`：`order-api`、`order-worker`、`device-api`、`admin-web`、`portal-web`、`push-service`、`gateway`、`mobile`。
+单元目录名在仓内保持唯一，优先用 `<领域>-<角色>`，如 `order-api`、`order-worker`、`device-api`、`admin-web`；`gateway`、`mobile` 在无歧义时不必凑后缀。
 
-- 单元名 **MUST 全局唯一**，即使按领域分组目录也不省略前缀（不出现 `order/api` 与 `device/api`）：tag 主体、`docs/services/` 目录名、部署引用、按路径判变更全靠它。
-- 角色后缀约定：`-api` 后端服务、`-web` 前端应用、`-worker` 任务、`-service` 泛服务、`-bff` 为前端聚合的服务、`gateway` 网关；移动应用直接用产品名。
+单元名、语言坐标与发布标识分别确认。例如 `order-api` 是目录名及 Maven artifactId，但 Java 包名可以是 `ai.yushe.order.api`。不要从名称机械推导 Java 包、商店应用 ID 或 tag。
 
-## 3. 规模阶梯：平铺 → 按领域分组 → 拆仓
+## 3. 规模阶梯：先平铺，再按领域分组
 
-**第 0 级：平铺 `apps/<unit>`（默认）**。撑到十几个单元没有问题，领域靠名字前缀。
+- **默认平铺**：`apps/order-api/`、`apps/admin-web/`、`packages/ui/`。用 README 单元表标记职责与入口，不因语言不同另建 `java/`、`node/`。
+- **出现领域所有权边界时再分组**：例如订单团队需要按路径评审 `apps/order/` 下的 API 与 worker，或该领域将来可能拆仓。单元数量只作参考，不设硬阈值。
+- **分组后的联动**：`apps/order/order-api/` 对应 `docs/services/order/order-api/`（布局权威在 yx-docs）；同步工作区成员、构建路径以及按路径筛选的任务。拆仓判据见第 8 节。
+- **tag 与路径**：内部部署可用不含目录的单元 tag；对外发布的 Go 子目录 module 遵守 Go 的路径规则。例如 module 位于 `packages/golib/` 时，其 `v1` 版本 tag 是 `packages/golib/v1.2.3`，不能简写为 `golib/v1.2.3`。不要把内部部署 tag 当成语言包管理器可解析的版本。
 
-**第 1 级：按领域分组 `apps/<领域>/<unit>/`**——出现任一信号才升级，不预升：
+## 4. 编排层：按实际需要选择
 
-1. 所有权按领域团队划分，CODEOWNERS / 评审规则要按路径圈；
-2. 平铺列表读不动（经验值 20 个单元上下）；
-3. 出现只服务一个领域的共享代码（`packages/order-*`）；
-4. 某个领域是拆仓候选——目录边界就是未来的仓库边界，先在仓内画出。
+### Java / Maven：分别回答三个问题
 
-分组时 docs 同层镜像 `docs/services/<领域>/<unit>/`（yx-docs 布局参考的递归规则），单元内结构不变；**tag 仍按单元名**（`order-api/v1.0.0`），不按路径，否则改一次目录就得改 tag 命名。
+| 决定 | 选项 | 应如何验证 |
+|---|---|---|
+| 要一起构建吗？ | 根 `pom.xml` 可做**纯聚合器**：`packaging=pom`，`modules` 显式列出服务和框架；它不必是任何子模块的 parent。 | 从根执行 `mvn verify` 或 Maven wrapper，核对 reactor 成员，两个服务均能解析并调用框架代码。 |
+| 要共享哪些配置？ | 有共同构建策略时考虑 parent；只对齐依赖版本时可导入 BOM。没有共享配置需求的服务可保留原 parent。 | 检查各服务的 effective POM、Java 版本、依赖与插件配置。 |
+| 哪些产物一起升版？ | 按实际发布策略选固定组或独立版本；框架可以被两个服务共同构建但用自己的版本。聚合与继承本身都不决定发布策略。 | 若要升版，核对版本插件和作用范围，检查 diff 及消费方版本引用；不要假定一次 `versions:set` 自动只改目标线。 |
 
-**第 2 级：拆仓**——领域团队各自拥有、发布节奏互相拖累、契约变更很少跨领域，三者同时成立才拆。仓内分组是拆仓前的预演，不是替代。
+例如：`apps/order/order-api`、`apps/device/device-api` 都可沿用 Spring Boot parent；根聚合器同时列入 `packages/java-framework`，两个服务各自声明对框架 GAV 的依赖。只在确有共享管理需要时，才把聚合器兼作 parent 或增加单独的 parent。
 
-永远不做：按技术分组、按层分组（`services/`、`web/`、`workers/`）。
+### Node / pnpm、Python / uv、Go
 
-## 4. 编排层：每种栈一个，只在需要时出现
+| 栈 | 何时使用 | 成员与验收 |
+|---|---|---|
+| pnpm | 要统一安装或引用同仓 Node 包 | 根建 `pnpm-workspace.yaml`。直接列单元路径最不易误收；使用 glob 时，平铺用 `apps/*`，按领域分组用 `apps/*/*`（混合深度分别覆盖），再加实际共享包路径。用 `pnpm -r list --depth -1 --json` 对照预期成员；每个 Web 从 `workspace:*` 引用 UI，实际 import 后构建，不只验目录存在。 |
+| uv | Python 单元需要联合解析依赖、共享锁文件或本地互用 | 在根 `pyproject.toml` 的 `[tool.uv.workspace]` 里列实际 Python `members`；消费方声明依赖并用 `tool.uv.sources` 的 `workspace = true` 选同仓实现。按包验证 `uv run --package <包名> …`；依赖或 Python 版本必须隔离时可不共用 workspace。 |
+| Go | 多个 **module** 需要本地联调时用 `go.work` | `use` 指定含 `go.mod` 的目录；多个服务若只是同一 module 内的 `cmd/`，不需要 `go.work`。对外发布的 module 另测 `GOWORK=off` 下能使用已发布依赖，不把指向本机目录的 `replace` 当作下游可用的发布依赖。 |
 
-| 栈 | 编排层文件 | 出现条件 | 怎么"只认自己的单元" |
-|---|---|---|---|
-| Java / Maven | 根 `pom.xml`（纯聚合器：不继承、不被继承、不属于任何版本线，`<modules>` 列 `apps` 与各 Java 库聚合器）+ `apps/pom.xml`（应用线：聚合器 + parent）+ `packages/<框架>/pom.xml`（框架线：聚合器 + parent） | ≥2 个 Java 单元 | `<modules>` 显式列出；`apps/` 下其他栈的目录对 Maven 不存在 |
-| Node / pnpm | 根 `pnpm-workspace.yaml`（`apps/*`、`packages/*`） | ≥2 个 Node 单元，或有 Node 共享包 | glob 安全：pnpm 忽略没有 `package.json` 的目录 |
-| Python / uv | 根 `pyproject.toml` 只含 `[tool.uv.workspace] members`，无代码 | ≥2 个 Python 单元，或有 Python 共享包 | glob 对非 Python 目录的行为按本机 uv 版本核实；不确定就 `members` 显式列出 |
-| Go | 根 `go.work`（`go work init ./apps/<a> ./packages/<lib>`） | 本地开发需要跨模块引用 | `use` 本来就是显式路径；是否提交按团队约定 |
+uv workspace 和 `go.work` 不指定产品是否一起发版：服务可以同属固定组，也可以各自发布。需要跨栈一键构建时，在根脚本中调用各栈已有命令，不建立没有职责的聚合层。
 
-要点：
+## 5. 记录版本归属，不从语言推导
 
-- **Java 每条版本线一个"既是聚合器又是 parent"的 pom**：parent 的价值是把 `dependencyManagement` 收成一处，否则各服务各自 `spring-boot-starter-parent`，半年后 Boot / MyBatis-Plus 版本漂移。`apps/pom.xml` 的 `<parent>` 是 `spring-boot-starter-parent`，各服务的 `<parent>` 指向它（`relativePath`）；`mvn versions:set -f apps/pom.xml` 只升应用线，`-f packages/<框架>/pom.xml` 只升框架线，无需"升完再还原"。单服务不建。
-- 整仓一次构建（根 reactor）同时让应用在同一 reactor 里解析框架模块——源码依赖；`<框架.version>` pin 必须等于框架当前版本，用一条测试守护。
-- Python / Go 没有 reactor：workspace 只做本地源码依赖，**版本天然独立**，别硬凑 lockstep。Go 的 CI 构建不用 `go.work` 时，消费方靠 `require` + `replace … => ../../packages/<lib>`。
-- 没有 workspace 概念的栈，"一条命令构建全部"用根 `Makefile` / `justfile` 或 CI 矩阵，不为此造空壳。
+在已有的单元表中注明：谁消费、归哪个版本组、交付渠道是什么、不单独发布时由谁记录对外变化。**版本策略和 tag 以 yx-release 为准，记录位置以 yx-docs 为准**。
 
-## 5. 版本线模型（权威语义在 yx-release 版本决策，此处只列形态）
-
-| 线 | 单元 | 版本 | 现在的交付形态 → 将来 |
-|---|---|---|---|
-| 应用线（固定组，lockstep） | 全部部署型单元：`*-api`、`*-web`、`*-worker` | 一个版本号一起走 | 发服务；tag `vX.Y.Z` |
-| App 线 | `mobile` 等发商店的单元 | 独立，跟商店节奏 | 发 App；tag `mobile/vX.Y.Z` |
-| 框架线 | `packages/<框架>` | 独立，标记框架 API 变更点 | 源码依赖 → 发内部 Maven |
-| 私有包 | `packages/ui` 等 | 有版本号但**不单独发**：变化经消费它的单元体现在其发版记录 | workspace 内部 → 发 npm（届时走 changesets） |
-
-"多线 + 固定组"的判定与 semver 级别见 yx-release 版本决策；根级 MUST NOT 放汇总发版记录（yx-docs 布局规则）。
+例如，两项 API 与两个 Web 可以统一版本，也可以分别部署；App 可按商店节奏独立发布。同仓 Java 框架若有独立发布或兼容承诺，记录其版本归属。`packages/ui` 若只供同仓消费，即使清单里有 `version` 也不单独发版、不建自己的 `releases/`；将来需要发布时再确认 registry、可见性与消费者。
 
 ## 6. 前端与服务怎么对应
 
-判据是**部署制品与消费面**，不是"哪个服务给它数据"：
+| 部署与消费关系 | 默认组织 |
+|---|---|
+| 后端托管前端构建产物，只交付一个制品 | 可以合为一个 `apps/portal/`，内部保留前后端各自的构建入口。 |
+| 一项前端与一项 API 独立部署 | `apps/portal-web` 与 `apps/portal-api`；不因一对一调用就绑定版本。 |
+| 多个前端消费多个 API | 每个部署物各成单元，在 `docs/tech/architecture.md` 记录依赖。需要统一入口、路由或鉴权时考虑网关；需要为特定客户端裁剪/编排数据时考虑 BFF。两者都不预建。 |
 
-| 关系 | 结构 | 适用 |
-|---|---|---|
-| 1 前端 : 1 服务，同一制品部署（后端托管前端构建产物） | 合成一个单元，内部两套代码 | 小型后台 / 控制台；省一个部署，代价是两套工具链耦合在一个单元 |
-| 1 前端 : 1 服务，独立部署 | `apps/x-api` + `apps/x-web` | 默认 |
-| 1 前端 : N 服务 | 前端独立单元，经网关单入口 | 多服务系统的常态 |
-| N 前端 : N 服务 | 每个前端一个单元；共享组件 `packages/ui`，共享 client `packages/api-clients` | 再加一层 |
-
-- **网关**是普通服务单元（`apps/gateway`），触发点 = 第二个后端服务出现且前端需要单入口；**BFF**（为某个前端聚合多个服务）也是普通服务单元，触发点 = 前端不得不编排多次调用或要隐藏内部服务。两者都不预建。
-- **契约归属不变**：接口的 OpenAPI 归实现它的服务（`docs/services/<api-unit>/apis/`），前端只是消费者，client 按各服务的 spec 生成；跨服务总览在 `docs/tech/` 只放索引表，聚合 spec 是生成产物不手工维护。跨服务的路径 / 路由约定属于契约设计，在首个多服务任务里按 yx-api-design 定，初始化不预定义。
-- 前端 ↔ 服务的依赖写进 `docs/tech/architecture.md` 的单元表——多单元 monorepo 里它必须存在。
-- 前端共享库的边界按 yx-frontend-architecture：只有确实跨应用复用且**无业务依赖**的组件才提升到 `packages/ui`，带业务的组件留在各应用的 features。
+OpenAPI 归实现服务；客户端按实际契约生成，不手工复制聚合 spec。公共 UI 按 yx-frontend-architecture 的边界提取：确实被多个应用复用且无业务依赖的组件放 `packages/ui`，有业务归属的组件留在应用内。
 
 ## 7. 依赖传播
 
-`packages/*` 的变更视同其全部消费单元的变更：发版时按 yx-release 服务部署型发版的变化判定，消费单元进入候选；私有包不单独发版，变化体现在消费单元的发版记录里。
+初始化时用真实依赖和单元表表达 `服务 → 框架`、`Web → UI`。共享包变化后检查受影响的消费单元；**进入验证候选不等于全部部署**。私有包产生的用户可感知变化记在受影响的消费单元；内部重构不为凑记录而写。
 
 ## 8. 前后端要不要拆仓
 
-**判据是"契约变更能不能在一个分支里原子完成"**，不是技术栈不同：
-
-- 拆：不同团队分别拥有前后端（权限、节奏、评审各自为政）；某个单元要跨产品复用（framework / ui 给别的仓库用 → 它必须发成制品，**拆的是那个库**，不是前后端）；发布节奏分化到互相拖累；构建工具链差异大到互相拖慢且无法按路径触发 CI。
-- 不拆：一个团队端到端拥有产品；想一处 `architecture.md` 看全依赖、一处 `.agents/`、一套 kickoff → wrapup。部署独立不需要拆仓（per-unit tag + 按变更部署）。
-- 默认：**前后端同仓，按单元独立部署；framework / ui 先留 `packages/`，出现"第二个产品要用"的信号再把那个库拆出去单独发版。**
-
-## 边界
-
-- 本文只定组织与触发点；各栈 initializer 与版本载体见[代码基线](baseline.md)，docs 各目录语义见 yx-docs 布局参考。
-- 初始化只建已确定的单元与共享库：`packages/` 没有内容就不建，网关 / BFF 不预建，根聚合 `pom.xml` 单服务不建。
+- **默认同仓**：同一团队端到端交付，接口与客户端常需在同一次合入更新。独立构建和部署不要求拆仓。
+- **先分组，再评估拆仓**：团队所有权、访问权限、独立发布节奏或合规隔离产生实际约束时，比较拆仓收益与跨仓协调成本。明确契约如何发布、消费者如何固定版本。
+- 第二个产品需要共享框架 / UI 时，先评估把库作为制品发布；**可发布不等于必须拆仓**。若库需要独立治理，再考虑拆出该库，而不是按语言拆掉前后端。
