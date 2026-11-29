@@ -53,9 +53,9 @@
 
 ## Python（uv）
 
-基础指南。库用 `uv init --package <name>`；不需要打包的服务可用 `uv init <name>`；已选 Django 等框架则按其官方入口，不混用项目管理工具。版本一般在 `pyproject.toml` 的 `[project].version`；动态版本按所选构建后端核实。
+本节只管初始化入口。库用 `uv init --package <name>`；不需要打包的服务可用 `uv init <name>`；已选 Django 等框架则按其官方入口，不混用项目管理工具。版本一般在 `pyproject.toml` 的 `[project].version`；动态版本按所选构建后端核实。版本下限、锁文件、lint、测试与项目结构的约定由 yx-backend-architecture 的 Python 专题定义，生成后调整以它为准。
 
-- `requires-python` 与实际运行时兼容，包需要可用的构建后端。开发依赖按需加，不为齐全引入框架。
+- `requires-python` 与实际运行时兼容，包需要可用的构建后端。开发依赖放 `[dependency-groups]`，不为齐全引入框架。
 - 建 workspace 是为了联合解析/联调，不决定一起或独立升版。共享包由实际消费者在依赖中声明；若联调不需 workspace，保持独立项目即可。
 - **验证**：`uv sync` 后运行真实 pytest，或者运行已生成的脚本/对可安装包做导入检查。无测试不能报告为“测试通过”。
 

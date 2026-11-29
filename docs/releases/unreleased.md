@@ -13,3 +13,4 @@
 - `yx-release` 发布操作支持只读预演，提交、tag、推送、渠道逐步骤按明确同意执行；统一版本与固定组读取各成员自己的未发布记录，合为一笔提交、一个组 tag，部署只列实际受影响的单元；Java 升版先核对 `versions:set` 的作用范围，不再建议整目录还原；npm scope 不再被视为公开发布授权
 - `yx-release` 版本决策：0.x 阶段明确为"含新能力或破坏性变更升次版本号、纯修复升修订号"，补上 1.0.0 的三个触发条件；新增版本号方案一节——发到包管理器的库必须 SemVer，部署型服务可选 CalVer 或构建号，同一版本线内不混用
 - `yx-docs` 布局补充 monorepo 领域分组规则：`apps/<领域>/<unit>/` 时 docs 同层镜像 `docs/services/<领域>/<unit>/`，单元名保持全局唯一；固定组保留各可发布成员的记录，私有包不建 `releases/`
+- `yx-backend-architecture` 的 Python 从基础指南扩为核心专题，按任务路由到九个文件：编码基线、项目结构、配置、日志、asyncio、FastAPI 与 Pydantic、SQLAlchemy、Alembic、验证指南。依据官方文档与主流实践编写（uv 与 ruff 工具链、按领域分包、pydantic-settings、标准库 logging 为主、FastAPI 与异步 SQLAlchemy），行为敏感的规则在 Python 3.12、FastAPI 0.165、SQLAlchemy 2.1、Alembic 1.20 上实测；与文档不符处按实测书写，包括 autogenerate 对列改名与匿名约束的遗漏、SQLite 批模式在外键开启时的边界、吞掉 `CancelledError` 会静默击败超时、依赖里吞异常会丢掉服务端的原始异常日志。存量项目不要求一次性回齐

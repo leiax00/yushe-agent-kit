@@ -30,7 +30,7 @@ DSH 插件的源码布局（`src/dsh/`）：
 
 9 个 skill，`yx-` 前缀，互相显式协作不自动依赖：
 
-- `yx-backend-architecture` / `yx-frontend-architecture`：实现与评审规范（Java 完整，TS/Python/Go 基础指南）
+- `yx-backend-architecture` / `yx-frontend-architecture`：实现与评审规范（Java 完整，Python 核心专题并按任务路由，TS/Go 基础指南）
 - `yx-api-design` / `yx-database-design`：契约与数据设计
 - `yx-docs`：文档体系（结构/读/写/记录，含本仓库文档结构的定义）
 - `yx-project-init`：手动优先的新项目初始化（仓库形态与交付形态判定、多单元组织、官方脚手架出代码基线、按 kit 约定落位 git / `.agents/` / AGENTS.md / docs / 版本起点）
