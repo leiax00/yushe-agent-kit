@@ -1,6 +1,6 @@
 # yx-backend-architecture：Python 从基础指南扩为核心专题
 
-> 状态：proposed ｜ 提出于 2026-11-29
+> 状态：implemented ｜ 提出于 2026-11-29
 
 ## 背景
 
