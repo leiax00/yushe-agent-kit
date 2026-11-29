@@ -1,13 +1,13 @@
 ---
 name: yx-backend-architecture
-description: 设计、实现或评审后端模块、服务编排与持久化边界；提供 Java/Spring Boot/MyBatis-Plus 架构和编码规范，以及 TypeScript、Python、Go 的基础指南。
+description: 设计、实现或评审后端模块、服务编排与持久化边界；提供 Java/Spring Boot/MyBatis-Plus 架构和编码规范，Python（FastAPI、SQLAlchemy、asyncio）的核心专题，以及 TypeScript、Go 的基础指南。
 ---
 
 # 后端架构
 
 ## 适用范围
 
-用于后端架构、业务实现、重构和代码评审。Java 规范覆盖较完整；其他语言目前是基础指南，不能宣称具有同等覆盖或验证程度。
+用于后端架构、业务实现、重构和代码评审。Java 规范覆盖较完整；Python 为核心专题，覆盖工具链、结构、配置与日志、asyncio、FastAPI、SQLAlchemy、Alembic 与验证，行为敏感规则已实测；TypeScript、Go 目前是基础指南，不能宣称具有同等覆盖或验证程度。
 
 ## 工作方式与规则优先级
 
@@ -58,7 +58,7 @@ DTO 按实际变化选文档：内部 DTO 的归属或构建看数据对象；�
 
 ## Python
 
-成熟度：基础指南。读取 [Python 入口](references/python/guide.md)；涉及架构边界时补读 [通用原则](references/common/common.md)，涉及可读性重构、命名或设计模式选择时补读 [简洁设计](references/common/clean-design.md)。同步/异步与数据库生命周期按现有技术栈核实。
+成熟度：核心专题（依据官方文档与主流实践编写；行为敏感规则在 Python 3.12、FastAPI 0.165、SQLAlchemy 2.1、Alembic 1.20 上实测，未覆盖 Django 等其他框架）。新增、修改或评审 Python 代码，读取 [编码基线](references/python/coding-style.md)；其余任务按 [Python 入口](references/python/guide.md) 的路由表加载专题。涉及架构边界时补读 [通用原则](references/common/common.md)，涉及可读性重构、命名或设计模式选择时补读 [简洁设计](references/common/clean-design.md)。
 
 ## Go
 
