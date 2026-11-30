@@ -43,7 +43,7 @@ yushe-agent-kit/
 
 | Skill | 覆盖范围 |
 |---|---|
-| `yx-backend-architecture` | 后端模块、服务编排与持久化边界；Java/Spring Boot/MyBatis-Plus 完整规范，Python 核心专题（uv 与 ruff 工具链、按领域分包、FastAPI 与 Pydantic、SQLAlchemy 异步、Alembic、asyncio，按任务路由），TypeScript/Go 基础指南 |
+| `yx-backend-architecture` | 后端模块、服务编排与持久化边界；Java/Spring Boot/MyBatis-Plus 完整规范，Python 核心专题（uv 与 ruff 工具链、按领域分包、FastAPI 与 Pydantic、SQLAlchemy 异步、Alembic、asyncio，按任务路由），TypeScript 核心专题（Node.js 与 TypeScript 工具链、按领域分目录、Fastify 与 Zod、Prisma 与 Migrate、pino，按任务路由），Go 基础指南 |
 | `yx-frontend-architecture` | 前端业务模块、组件边界、状态、表单与异步交互（React/Vue + TS） |
 | `yx-project-init` | 推荐手动 `/yx-project-init`；明确要求在指定目标实际建项目时也可自动加载。咨询、模拟、kickoff 和缺目录不触发。初始化包括：仓库形态（单服务 / monorepo / 独立发布库 / 移动应用）与交付形态（发服务 / 发 App / 发库）判定，monorepo 的目录组织、编排层与版本线模型，官方脚手架出代码基线，再落位 git、`.agents/`、AGENTS.md、docs 布局、版本起点与发版记录 |
 | `yx-api-design` | HTTP API 契约、资源命名、分页、错误、幂等与兼容性 |

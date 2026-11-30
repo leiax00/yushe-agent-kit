@@ -13,7 +13,7 @@
 
 ## Node / TypeScript
 
-版本载体是 `package.json` 的 `version`。前端起步可用 Vite 官方 `pnpm create vite <dir> --template react-ts` 或 `vue-ts`，使用与本机 Node 兼容、经确认的模板版本。后端选已确认的框架 initializer；无框架的服务或库可用 `pnpm init`，加一个真实可运行或可 import 的入口。
+版本载体是 `package.json` 的 `version`。前端起步可用 Vite 官方 `pnpm create vite <dir> --template react-ts` 或 `vue-ts`，使用与本机 Node 兼容、经确认的模板版本。后端选已确认的框架 initializer；无框架的服务或库可用 `pnpm init`，加一个真实可运行或可 import 的入口。后端服务的 Node 版本下限、锁文件、lint、测试与项目结构的约定由 yx-backend-architecture 的 TypeScript 专题定义，生成后调整以它为准。
 
 - npm 的 `package.json#workspaces` 与 pnpm 的配置**不可互换**。选择 pnpm 时在根 `pnpm-workspace.yaml` 声明成员；按目录深度和实际成员选择 glob 或显式路径，验收方法见[多单元组织](monorepo.md)的编排层一节。
 - 应用和禁止发布的同仓 UI 包设 `private: true`。scope 只表示命名空间，不决定是否公开。要发包时另行确认 registry、访问权限、消费者及 `exports`/`files`；不得把 `access: public` 当通用默认。

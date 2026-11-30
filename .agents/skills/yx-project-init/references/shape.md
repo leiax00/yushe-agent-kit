@@ -32,7 +32,7 @@
 | 仓库形态 | 列出判定的单元及其角色，请用户确认；多单元时按[多单元组织](monorepo.md)确认平铺还是按领域分组 | 平铺；分组只在出现信号时 |
 | 交付形态 | 发服务 / 发 App / 发库 / 混合 | 按单元角色推定，请用户确认 |
 | monorepo 版本策略 | 统一 / 独立 / 多线 + 固定组 | 全部署型 → 统一；含 App 或发包的库 → 多线 + 固定组；全是包 → 独立 |
-| 技术栈与版本 | 每个单元的语言、框架、包管理器（如 Java 21 + Spring Boot 3.x + Maven；Node 22 + TypeScript + pnpm） | 取本机已装且为 LTS / 当期稳定的版本，不默认升级本机工具链 |
+| 技术栈与版本 | 每个单元的语言、框架、包管理器（如 Java 21 + Spring Boot 3.x + Maven；Node Active LTS + TypeScript + pnpm） | 取本机已装且为 LTS / 当期稳定的版本，不默认升级本机工具链 |
 | 单元名与坐标 | 仓库名；各单元目录名 `<领域>-<角色>`（kebab-case，全局唯一）；库的包名（含 scope）或 Maven `groupId:artifactId`、Go module path | 目录名 = 单元名 = docs/services 下目录名 |
 | 编排层 | 需要统一安装、联合构建或本地互用时：Maven 聚合器 / parent / BOM、pnpm workspace、uv workspace、go.work | 按[多单元组织](monorepo.md)第 4 节按实际需要选择，不预建 |
 | `.agents/` 落位目标 | `dsh` / `claude`（yak 当前核实的两个目标） | 当前会话所用宿主 |
