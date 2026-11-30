@@ -9,6 +9,8 @@
 
 ## 优化
 
+- `yx-backend-architecture` 将 Go 扩为按任务加载的核心专题，以标准库 HTTP、并发与结构化日志、PostgreSQL 数据访问与迁移为示范，不要求存量项目换栈。
+
 - `yx-backend-architecture` 将 TypeScript 扩为按任务加载的核心专题，覆盖 Node.js 服务、Fastify + Zod、Prisma 与迁移；新项目优先选择彼此兼容的较新稳定版本，不要求存量项目升级。
 
 - `yx-release` 版本决策新增"多线 + 固定组"模型：部署型单元作为固定组 lockstep，App 线、框架线独立，私有包有版本号但不单独发版；发布操作与服务部署型发版同步多线清单与依赖传播规则
