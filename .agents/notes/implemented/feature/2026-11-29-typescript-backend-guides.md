@@ -1,10 +1,10 @@
 # yx-backend-architecture：TypeScript 从基础指南扩为核心专题
 
-> 状态：proposed ｜ 提出于 2026-11-29
+> 状态：implemented ｜ 提出于 2026-11-29
 
 ## 背景
 
-- 后端 skill 里 TypeScript 入口只有 9 行原则性提示，自述"基础指南"；Python 已于 [2026-11-29 扩为核心专题](../../implemented/feature/2026-11-29-python-backend-guides.md)，用户要求按同一模式继续完善 TypeScript。
+- 后端 skill 里 TypeScript 入口只有 9 行原则性提示，自述"基础指南"；Python 已于 [2026-11-29 扩为核心专题](2026-11-29-python-backend-guides.md)，用户要求按同一模式继续完善 TypeScript。
 - 用户已定：目标栈为 Node.js 服务、Fastify + Zod、Prisma（含 Prisma Migrate）；范围是核心专题一批；分支处理是先合入 Python 分支再从 main 拉分支。
 - 用户另定两条原则：**倾向较新的技术**（本次选择 Node 26、PostgreSQL 18）；**技能不绑定具体版本**——规则写成选择规则与按主版本划定的行为边界，具体版本由项目自己的 `engines`、锁文件固定，技能升级时再复评基线。
 - **设计依据是业界最佳实践，不是本地项目现状**：规则以官方文档与主流社区实践为准并注明来源。本地 `weAiAgents` 下的 TypeScript 代码只有 vitest、prettier、jest、tsup、eslint、zod 等工具依赖，没有 HTTP 框架或 ORM，因此没有可迁移的存量服务，只作工具链迁移参考。
