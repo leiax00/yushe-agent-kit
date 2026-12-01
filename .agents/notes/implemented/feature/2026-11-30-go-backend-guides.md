@@ -1,10 +1,10 @@
 # yx-backend-architecture：Go 核心专题
 
-> 状态：proposed ｜ 提出于 2026-11-30
+> 状态：implemented ｜ 提出于 2026-11-30
 
 ## 背景
 
-Go 原有入口只有原则提示。沿用 [TypeScript 专题的版本策略](../../implemented/feature/2026-11-29-typescript-backend-guides.md)：技能写选择与验证方法，项目固定版本，实测注明版本；不强制升级存量项目。
+Go 原有入口只有原则提示。沿用 [TypeScript 专题的版本策略](2026-11-29-typescript-backend-guides.md)：技能写选择与验证方法，项目固定版本，实测注明版本；不强制升级存量项目。
 
 ## 决策与取舍
 
