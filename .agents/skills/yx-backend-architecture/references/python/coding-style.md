@@ -51,6 +51,10 @@ files = ["src"]
 - 类型检查默认 mypy，`strict = true` 开启全部可选检查（[mypy 配置](https://mypy.readthedocs.io/en/stable/config_file.html)），实测 mypy 2.4.1 对未标注函数报 `no-untyped-def`；pyright 是替代，需显式 `typeCheckingMode = "strict"`，其默认为 standard（[pyright 配置](https://github.com/microsoft/pyright/blob/main/docs/configuration.md)）。团队约定：一个项目只用其中一个作为门禁，理由是两套检查器诊断口径不同，双门禁会把时间花在调和差异上。使用 Pydantic 或 pydantic-settings 的项目 MUST 启用官方插件 `plugins = ["pydantic.mypy"]`：实测 mypy 2.4.1 下不开插件时 `Settings()` 报 `Missing named argument`，开启后通过（[pydantic mypy 插件](https://docs.pydantic.dev/latest/integrations/mypy/)）。
 - strict 之下所有函数（含内部函数）MUST 标注参数与返回值，这是 `disallow_untyped_defs` 的效果（同上 mypy 文档）；局部变量 MAY 省略，交给推断。团队约定：不再使用 `Optional`/`List` 等 typing 旧写法，一律 `X | None`、`list[int]`（ruff `UP` 强制），理由是 3.11 起运行时原生支持，旧写法只是噪音。
 
+## 同文件放哪些类型
+
+Python 不要求一文件一类；[PEP 8 的空行约定](https://peps.python.org/pep-0008/#blank-lines)就涵盖了同模块的顶层函数和类。团队约定：多类 MAY 同文件，只要属于同一职责、通常一起演进。例如同一用例的请求和响应模型可以共处，领域实体也可与专用枚举、值对象或异常共处；不因都叫“模型”就把 Pydantic、SQLAlchemy 和领域对象混在一起。某组类型已有独立消费者或独立变化原因时，SHOULD 按资源或能力拆模块，不机械地一类一文件，也不等到超限才拆。数量不设独立硬指标，规模按[文件与函数行数建议](../common/code-size.md)评审。
+
 ## 命名与导入
 
 - 命名遵循 PEP 8：函数与变量 `snake_case`、类 `PascalCase`、常量 `UPPER_SNAKE_CASE`、内部名字前缀 `_`（[PEP 8 命名约定](https://peps.python.org/pep-0008/#prescriptive-naming-conventions)）。名称要表达的业务意图与单位由 [简洁设计](../common/clean-design.md) 定义，本文不重复。

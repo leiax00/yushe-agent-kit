@@ -59,7 +59,7 @@ model Order {
 事务边界由 service 拥有，路由不碰事务；依赖上一步结果的多步写入 MUST 用交互式事务并显式设置 `maxWait` 与 `timeout`（[事务](https://www.prisma.io/docs/orm/v7/prisma-client/queries/transactions)）。
 
 ```ts
-// ---- src/orders/order-service.ts（节选；调用方已校验正整数 quantity 和 amountMinor 的业务及列范围）
+// ---- src/features/orders/use-cases/place-order.ts（事务节选；此处库存和订单由同一模块持有，调用方已校验正整数 quantity 和 amountMinor 的业务及列范围）
 export async function placeOrder(
   prisma: PrismaClient,
   input: { deviceId: string; quantity: number; amountMinor: number },

@@ -16,13 +16,16 @@ shop/
 ├── go.mod
 ├── cmd/shop-api/main.go
 ├── internal/
-│   ├── orders/             # 用例、业务类型和错误
-│   ├── httpapi/            # HTTP 入口与 DTO
-│   └── postgres/           # 订单数据访问
+│   ├── orders/             # 订单模块，内部目录见包分层
+│   └── inventory/          # 库存模块（有对应业务才建）
 └── migrations/             # 本服务拥有的迁移（按需）
 ```
 
 API 与 worker 若只是同一服务的两个进程，可加 `cmd/shop-worker/`，仍共享同一服务的 `internal/`。不要给每个二进制建一个 module。
+
+## 单服务内的领域结构
+
+先按业务能力划包，再按真实依赖拆 HTTP、存储或子能力包。[包分层](packages.md)定义对象归属、跨包调用和何时使用嵌套 `internal/`；不要求每个业务包复制同一套子目录。
 
 ## 同仓多服务：先从一个 module 开始
 
