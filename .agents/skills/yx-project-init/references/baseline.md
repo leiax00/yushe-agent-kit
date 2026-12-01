@@ -61,7 +61,7 @@
 
 ## Go
 
-基础指南。先确定是一份 module 下的多个程序，还是需要单独依赖或分发的多个 module；不为每个二进制强建一个 `go.mod`。
+本节只管初始化入口。先确定是一份 module 下的多个程序，还是需要单独依赖或分发的多个 module；不为每个二进制强建一个 `go.mod`。后端的版本选择、目录与验证细则见 [Go 后端专题](../../yx-backend-architecture/references/go/guide.md)。
 
 - 新 module 用 `go mod init <module-path>`，服务可在 `cmd/<binary>/` 建最小运行入口，库提供可 import 的 API；`go mod tidy` 后保留实际生成的 `go.sum`。
 - 本地联调可用 `go.work`，并不规定产品版本策略。可供外部 `go get` 的嵌套 module 与内部服务 tag 的区别见[多单元组织](monorepo.md)；发模块时按 yx-release 的 Go 参考检查 major 后缀和目录前缀。

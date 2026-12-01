@@ -1,13 +1,13 @@
 ---
 name: yx-backend-architecture
-description: 设计、实现或评审后端模块、服务编排与持久化边界；提供 Java/Spring Boot/MyBatis-Plus 架构和编码规范，Python（FastAPI、SQLAlchemy、asyncio）与 TypeScript（Node.js、Fastify、Zod、Prisma）的核心专题，以及 Go 的基础指南。
+description: 设计、实现或评审后端模块、服务编排与持久化边界；提供 Java/Spring Boot/MyBatis-Plus 架构和编码规范，Python（FastAPI、SQLAlchemy、asyncio）与 TypeScript（Node.js、Fastify、Zod、Prisma）的核心专题，以及 Go（标准库 HTTP、并发、PostgreSQL）的核心专题。
 ---
 
 # 后端架构
 
 ## 适用范围
 
-用于后端架构、业务实现、重构和代码评审。Java 规范覆盖较完整；Python 与 TypeScript 为核心专题，覆盖工具链、结构、配置与日志、并发、Web 框架、ORM 与迁移、验证，各专题标注适用范围与实测证据；Go 目前是基础指南，不能宣称具有同等覆盖或验证程度。
+用于后端架构、业务实现、重构和代码评审。Java 规范覆盖较完整；Python、TypeScript 与 Go 为核心专题，覆盖工具链、结构、配置与日志、并发、HTTP、持久化与迁移、验证，各专题标注适用范围与实测证据。
 
 ## 工作方式与规则优先级
 
@@ -18,6 +18,14 @@ description: 设计、实现或评审后端模块、服务编排与持久化边�
 用户明确要求与适用项目规则优先。MUST/MUST NOT 表示必须/禁止；SHOULD 是默认建议，偏离说明原因；MAY 可选。既有契约兼容与新规则冲突时说明具体位置和迁移影响，不静默改变行为。
 
 参考链接用于条件导航，不意味着递归加载全部引用。已读且未改变的内容无需反复读取；任务扩大或发现新风险时再补读。
+
+## 跨语言参考
+
+新增或修改 Java、Python、TypeScript、Go 源码，或评审代码规模时，读取[文件与函数行数建议](references/common/code-size.md)。
+
+| 任务或变化 | 参考 |
+|---|---|
+| 划分领域或限界上下文、确认数据与业务规则所有权、选择聚合或跨上下文协作 | [领域划分与轻量 DDD](references/common/domain-modeling.md) |
 
 ## Java
 
@@ -62,7 +70,7 @@ DTO 按实际变化选文档：内部 DTO 的归属或构建看数据对象；�
 
 ## Go
 
-成熟度：基础指南。读取 [Go 入口](references/go/guide.md)；涉及架构边界时补读 [通用原则](references/common/common.md)，涉及可读性重构、命名或设计模式选择时补读 [简洁设计](references/common/clean-design.md)。使用 Go 包、消费方接口与显式错误语义，不照搬 Java 分层。
+成熟度：核心专题（标准库 HTTP、并发、pgx 与 PostgreSQL；不覆盖其他路由框架或 ORM 的细节）。新增、修改或评审 Go 代码，读取 [编码基线](references/go/coding-style.md)；其余按 [Go 入口](references/go/guide.md) 的任务路由加载。
 
 ## 跨领域协作
 

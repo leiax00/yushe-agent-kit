@@ -1,9 +1,25 @@
-# Go 后端扩展入口
+# Go 后端入口
 
-检查 go.mod、工具链、路由和数据库驱动。包以业务能力命名，利用 internal 控制可见性；避免为模仿 Java 建立大量空层和接口。
+Go 核心专题以标准库 `net/http`、`context`、`log/slog` 和 PostgreSQL/pgx 为示范；版本与工具链选择见[编码基线](coding-style.md)。先核对目标项目的 `go.mod`、工具链、框架、驱动、数据库和迁移历史。保留存量选型，不为套用模板而迁移框架、ORM 或目录。
 
-接口优先由消费方按最小需要定义，具体类型实现细节留在适配器。显式传播 context、截止时间和取消；不要把请求 context 长期保存到结构体。事务使用实际驱动的 Tx 并明确 commit/rollback，不能跨 goroutine 假定事务安全。
+## 按任务加载
 
-错误携带上下文并通过 errors.Is/As 等项目约定识别；HTTP 边界映射稳定错误。并发任务明确退出与资源释放，避免无界 goroutine。sqlc、GORM 或 database/sql 均按已有选型封装，不强制替换。
+每行一个主题。Go 代码变更先读编码基线，多主题取并集，不全量加载。
 
-新增框架或数据层规则放在本目录，更新 SKILL.md 的条件路由；优先补充实际使用的 sqlc/GORM 或路由框架指南。
+| 任务或变化 | 参考 |
+|---|---|
+| 新增、修改或评审 Go 代码 | [编码基线](coding-style.md) |
+| 单服务、同仓多服务、monorepo 或 module 拆分 | [项目结构](structure.md) |
+| 服务内包职责、导入方向、接口与依赖装配 | [包分层](packages.md) |
+| 启动参数、环境变量、配置校验 | [配置管理](config.md) |
+| slog、字段、关联 ID、脱敏 | [结构化日志](logging.md) |
+| context、并发上限、取消、出站与停机 | [并发与生命周期](concurrency.md) |
+| 路由、JSON 绑定、鉴权与错误映射 | [HTTP](http.md) |
+| pgx、连接池、SQL、事务和并发写入 | [PostgreSQL](postgres.md) |
+| SQL 迁移、部署、失败恢复 | [迁移](migrations.md) |
+| 测试、race、fuzz、集成证据 | [验证指南](verification.md) |
+
+## 边界
+
+- 公共 HTTP 契约归 `yx-api-design`；表设计、索引与数据库演进策略归 `yx-database-design`。这里只写 Go 实现方式。
+- 需要跨语言架构或可读性原则时，按需读[通用原则](../common/common.md)或[简洁设计](../common/clean-design.md)。

@@ -2,12 +2,20 @@
 
 ## 新增
 
+- `yx-backend-architecture` 新增领域划分与轻量 DDD 指南：从业务语言、规则和数据所有权识别限界上下文，用取消订单演示跨上下文协作，以及 Python、TypeScript、Go 各自的领域建模写法。
+
 - `/yx-project-init` 初始化单服务、库、App 或混合 monorepo。首选手动调用；明确要求在指定目标实际建项目时也可自动加载。写入前先检查目录、列出计划；已有团队规则或技能冲突时停止，不覆盖。初始化不发版。
 - `yx-release` 应用商店型发版参考：发 App 的版本语义（版本号 + build 号，商店提交不可复用、不可回滚）、独立版本线与 `mobile/vX.Y.Z` tag、渠道流程（构建 → 内测 → 商店提交 → 核验）、商店文案取自发版记录的变更记录、升级路径写最低系统版本与服务端兼容窗口
 
 ## 修复
 
 ## 优化
+
+- `yx-backend-architecture` 为 Java、Python、TypeScript 和 Go 统一文件与函数行数的评审建议，明确计数口径和合理超限的处理方式；补充 Python 同模块多类的内聚规则。
+
+- `yx-backend-architecture` 补充 FastAPI 业务包、Fastify 功能插件和 Go 能力包各自的默认布局与规模增长后的拆分路径，明确对象归属和跨模块调用边界，不要求存量项目全量迁移。
+
+- `yx-backend-architecture` 将 Go 扩为按任务加载的核心专题，以标准库 HTTP、并发与结构化日志、PostgreSQL 数据访问与迁移为示范，不要求存量项目换栈。
 
 - `yx-backend-architecture` 将 TypeScript 扩为按任务加载的核心专题，覆盖 Node.js 服务、Fastify + Zod、Prisma 与迁移；新项目优先选择彼此兼容的较新稳定版本，不要求存量项目升级。
 

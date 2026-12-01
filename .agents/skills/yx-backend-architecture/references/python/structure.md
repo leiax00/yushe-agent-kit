@@ -1,85 +1,107 @@
 # Python 项目结构与模块边界
 
-本文件是 Python 后端服务分包方式、分层深度、模型分工、模块公开面与目录布局的权威定义。不覆盖：排版与命名见[编码基线](coding-style.md)，配置与日志的写法见[配置管理](config.md)与[日志](logging.md)，事务边界与 Session 生命周期见 [SQLAlchemy](sqlalchemy.md)，路由与响应模型细节见 [FastAPI](fastapi.md)，迁移目录的用法见 [Alembic](alembic.md)。跨语言的模块与依赖原则见[通用原则](../common/common.md)，模式取舍见[简洁设计](../common/clean-design.md)，本文只引用不重复。
+本文定义 FastAPI + SQLAlchemy 服务的目录、对象归属和模块公开面。路由行为见 [FastAPI](fastapi.md)，事务见 [SQLAlchemy](sqlalchemy.md)，迁移见 [Alembic](alembic.md)，跨语言原则见[通用原则](../common/common.md)。不把本约定套到 Django 等其他框架。
 
-## 架构基线
+## 默认按业务包组织
 
-SHOULD 采用按业务领域分包的模块化单体：先在单进程内划清领域边界，确有独立部署或复用需求时再拆包、拆服务。先核对 `pyproject.toml`、`requires-python` 与现有目录；新增模块采用本约定，存量模块局部修改保持兼容，必要偏离说明位置与影响，不扩大重构范围。
-
-## 分包方式
-
-- 两个以上业务领域 SHOULD 按领域分包：每个领域一个包，内含 `router.py`、`schemas.py`、`models.py`、`service.py`、`dependencies.py`、`exceptions.py`，按需建立，MUST NOT 预建空文件。“两个以上”是团队约定的阈值，来源只区分单领域与多领域；依据 [fastapi-best-practices](https://github.com/zhanymkanov/fastapi-best-practices) 与 Netflix Dispatch 的 `src/dispatch/<领域>/{models,service,views}.py`（[仓库](https://github.com/Netflix/dispatch)）。理由：领域数增长后从按层迁到按领域的成本，远高于反向。
-- 单领域的小服务 MAY 按技术层组织（`api/`、`crud.py`、`models.py`），FastAPI [官方模板](https://github.com/fastapi/full-stack-fastapi-template/tree/master/backend/app)即此布局；多领域服务 SHOULD NOT 用全局的 `routers/`、`services/`、`models/` 按技术层横切。
-- `main.py` 在包根，只做应用装配与 `include_router`；路由用 `APIRouter` 按资源拆分，`prefix` MUST NOT 以 `/` 结尾（[Bigger Applications](https://fastapi.tiangolo.com/tutorial/bigger-applications/)）。
-
-## 默认项目结构
-
-示例只表示职责位置，不要求建全。
+[FastAPI 大型应用指南](https://fastapi.tiangolo.com/tutorial/bigger-applications/)示范 `APIRouter` 与 `include_router`，不规定业务层或 ORM 的布局。[FastAPI 社区实践](https://github.com/zhanymkanov/fastapi-best-practices#project-structure)给出按领域放 `router.py`、`schemas.py`、`service.py` 和 `models.py` 的做法；[Netflix Dispatch 的 incident 包](https://github.com/Netflix/dispatch/tree/main/src/dispatch/incident)展示了普通模块与 `priority/`、`severity/` 等子能力包并存。以下是在这些做法上制定的团队默认，不是 FastAPI 要求。
 
 ```text
-# 小型服务（单领域）
-orders-api/
-├── pyproject.toml
-├── src/orders_api/
-│   ├── main.py                 # 应用装配、include_router
-│   ├── core/                   # 横切设施
-│   ├── api/
-│   │   ├── deps.py             # Session、当前用户等依赖
-│   │   └── routes/items.py
-│   ├── crud.py
-│   └── models.py
-├── migrations/                 # 位置与命名见 Alembic
-└── tests/
-
-# 中型服务（多领域）
 shop/
 ├── pyproject.toml
 ├── src/shop/
-│   ├── main.py
-│   ├── core/                   # BaseSettings、engine 与 session 工厂、异常基类、分页
+│   ├── main.py                   # 应用装配、include_router
+│   ├── core/                     # 配置、Session 工厂等跨域技术设施
 │   ├── orders/
-│   │   ├── router.py
-│   │   ├── schemas.py          # 请求 / 响应模型
-│   │   ├── models.py           # SQLAlchemy 持久化模型
-│   │   ├── service.py
-│   │   ├── dependencies.py     # 领域专属依赖，按需
-│   │   └── exceptions.py       # 领域异常，按需
-│   └── devices/                # 文件同上，按需建立
+│   │   ├── router.py             # APIRouter、HTTP 错误映射
+│   │   ├── schemas.py            # Pydantic 请求／响应
+│   │   ├── service.py            # 应用函数、业务输入／结果与用例错误
+│   │   └── models.py             # SQLAlchemy 映射
+│   └── inventory/                # 另一业务包
 ├── migrations/
 └── tests/
     ├── orders/
-    └── devices/
+    └── inventory/
 ```
 
-多包 monorepo（多个服务与共享库同仓）的目录、编排层与版本线见 yx-project-init 的多单元组织参考，本文不重复。
+新建多业务域服务 SHOULD 按业务分包，不把不同域的逻辑归到全局 `services/` 或 `models/`。单一资源的小服务 MAY 直接采用 [FastAPI 官方示例的入口组织](https://fastapi.tiangolo.com/tutorial/bigger-applications/)。只建有内容的模块，普通包所需的 `__init__.py` 在树中省略。
 
-## 分层深度
+## 业务增长时怎么拆
 
-- 默认三层：路由 → `service` → SQLAlchemy 模型。路由只做 HTTP 事（解析输入、认证上下文、状态码、响应模型），`service` 承载业务规则，数据访问直接用 Session 与模型。
-- `service` 写成纯函数，`session` 作为显式参数；MUST NOT 把 service 类注册为 FastAPI 依赖。fastapi-best-practices 在模块级直接调用 service，官方模板的路由直接调用 `crud` 函数，两者都不这样做。
-- 简单 CRUD MAY 让路由直接使用 Session，[官方 SQL 教程](https://fastapi.tiangolo.com/tutorial/sql-databases/)即如此；编排逻辑开始渗入路由时再引入 `service.py`（[Service Layer](https://www.cosmicpython.com/book/chapter_04_service_layer.html)）。
-- 团队约定：不预设 repository 与 Unit of Work，只有出现复杂业务不变量，或同一编排要被 HTTP、消息队列、定时任务等多个入口复用时才增加。理由：cosmicpython 作者自述其四层加 UoW 的示例“加一个字段要改 15 个文件”（[So Many Layers](https://www.cosmicpython.com/blog/2020-08-13-so-many-layers.html)）。事务边界由谁持有见 [SQLAlchemy](sqlalchemy.md)。
+当同一职责需要按资源或用例拆成多个模块时，SHOULD 把它们移进可预测的子包，而不是在域根堆 `return_router.py`、`return_service.py` 等文件。各组独立演进，不要求一次把所有文件改成目录：
 
-## 模型分工
+```text
+orders/
+├── api.py                        # 有跨域调用者且需稳定门面时才建
+├── routers/
+│   ├── __init__.py               # 可只汇集本域子路由
+│   ├── orders.py
+│   └── returns.py
+├── schemas/
+│   ├── orders.py                 # 订单 HTTP 输入／输出
+│   └── returns.py                # 退货 HTTP 输入／输出
+├── services/
+│   ├── place_order.py            # 输入、结果与编排跟随用例
+│   └── approve_return.py
+├── persistence/
+│   ├── models.py                 # ORM 映射
+│   └── queries.py                # 同域数据访问和映射
+└── domain/                       # 仅当规则值得独立测试和演进
+    └── return_policy.py
+```
 
-- Pydantic 只守 API 边界：请求 / 响应模型写在 `schemas.py`，持久化模型写在 `models.py`；输入、输出、持久化三类 MUST 分离，字段用 `XxxBase` 继承复用，不重复声明（见 [Extra Models](https://fastapi.tiangolo.com/tutorial/extra-models/)）。
-- 需要领域对象时用 dataclass 或 attrs。实测 Pydantic 2.14.4：`validate_assignment` 默认关闭，构造后给 `int` 字段赋字符串不报错，所以它不能充当始终合法的可变领域对象；attrs 官方也列了把 Pydantic 放进业务层的代价（[Why not…?](https://www.attrs.org/en/stable/why.html)）。
-- 响应模型与校验器的用法见 [FastAPI](fastapi.md)。
+若退货的路由、模型、规则总是一起变化且能形成内聚能力，可优先归到 `orders/returns/`，而非在每个职责包下各拆一个退货文件。外部 SDK 客户端按提供方放 `integrations/`，消息消费者按用途放 `consumers/`，不预建统一的 `_internal/` 或 `infrastructure/`。
 
-## 公开面与依赖方向
+## 调用与对象归属
 
-- 团队约定：领域包的 `__init__.py` 留空，跨领域用显式模块名导入，如 `from shop.orders import service as order_service`；导入对方领域内部的深路径是反模式（fastapi-best-practices）。理由：Dispatch 的 `incident` 领域包与官方模板的领域包都是空的 `__init__.py`，塞入代码反而拖慢整条导入链（[Hitchhiker's Guide](https://docs.python-guide.org/writing/structure/)）；PEP 8 虽建议声明 `__all__`，此处只对确有再导出的包要求。
-- MUST NOT `import *`（[PEP 8](https://peps.python.org/pep-0008/#imports)）。确需在包级再导出时 MUST 声明 `__all__`：实测 ruff 0.17.6 对未列入 `__all__` 的再导出报 `F401`；`__all__` 只约束 `from 包 import *`（[Python 教程](https://docs.python.org/3/tutorial/modules.html#importing-from-a-package)）。
-- 内部模块用单下划线前缀；父命名空间已标为内部，则其子项皆内部。
-- 依赖 MUST 单向：入口（路由、消费者）→ service → 模型与抽象端口。团队约定：领域之间只经对方的 `service` 或 `schemas` 交互，不直接使用对方的持久化模型。
-- 配置只在装配处（`main.py`、`core/`）导入并注入，业务代码不全局读取 settings，写法见[配置管理](config.md)。
-- `core/` 只放横切设施：`BaseSettings`、engine 与 session 工厂、异常基类、分页。MUST NOT 放业务规则；领域专属的配置项、常量与异常类留在领域包内。
+| 代码 | 依赖方向与限制 |
+|---|---|
+| `router.py` / `routers/` | Pydantic 请求转换为应用输入 → 调 `service.py` / `services/` → 把业务结果投影成响应。FastAPI `Request` 和 `Depends` 留在入口。 |
+| `service.py` / `services/` | 编排业务规则，显式接收 Session，可用本域 ORM 或 `persistence/`；不导入 HTTP schema，也不自行提交请求事务。多步骤、业务不变量或多入口复用 MUST 走用例。 |
+| `models.py` / `persistence/` | 存储模型、查询与映射归数据所有者；不回调业务编排。简单查询不用先加 Repository 或 UoW。 |
+| `domain/`（可选） | 放有行为的实体、值对象、规则与领域错误，不依赖 FastAPI、Session、ORM 或 SDK。 |
+
+请求、响应和持久化模型 MUST 分离（[Extra Models](https://fastapi.tiangolo.com/tutorial/extra-models/)）。业务输入／结果靠近用例，可用 dataclass，不因字段相同就复用 HTTP schema 或为每层机械复制对象。下单时由请求依赖提供 Session，`place_order(session, input)` 写本域数据并返回业务结果，路由组装响应，事务见 [SQLAlchemy](sqlalchemy.md)。消息消费者也调用用例，不传消息封包。
+
+## 跨业务包
+
+- 跨包 MUST 只调对方明确公开的业务函数及业务类型。简单模块可直接指定 `inventory.service.reserve_stock` 为公开入口；实现已拆到多个模块或需要稳定导入路径时，才加 `inventory.api` 显式导出。`api.py` 不是 HTTP router，域内路由不绕门面。显式再导出 MUST 声明 `__all__`，不使用 `import *`；这些都不阻止深导入，可用架构测试守住边界。
+- 订单编排，库存校验并写自己的数据；需要同库原子性时显式传同一个 Session，不在中途提交。跨服务不共享 Session；有循环依赖就提取上层编排或重划归属。不要访问其他域的 ORM、HTTP schema 或内部查询。
+- `core/` 只放跨域技术设施，不放共享名义下的业务逻辑。配置在装配处读取并注入，见[配置管理](config.md)。
+
+## DDD 示例：取消订单
+
+[领域划分指南](../common/domain-modeling.md)定义订单、库存、支付的语义和所有权。这里仅演示订单规则：在 `orders/domain/order.py` 用不可变 dataclass 表达状态转换；简单时也可留在 `orders/order.py`。示例省略订单行等字段。
+
+```python
+from dataclasses import dataclass, replace
+from enum import Enum
+
+
+class OrderStatus(Enum):
+    AWAITING_SHIPMENT = "awaiting_shipment"
+    SHIPPED = "shipped"
+    CANCELLED = "cancelled"
+
+
+class OrderCannotBeCancelled(Exception): ...
+
+
+@dataclass(frozen=True)
+class Order:
+    id: str
+    status: OrderStatus
+
+    def cancel(self) -> "Order":
+        if self.status is OrderStatus.CANCELLED:
+            return self
+        if self.status is not OrderStatus.AWAITING_SHIPMENT:
+            raise OrderCannotBeCancelled(self.id)
+        return replace(self, status=OrderStatus.CANCELLED)
+```
+
+`router.py` → `services/cancel_order.py`（未拆服务包时用 `service.py`）→ `order.cancel()`。用例用注入的 Session 经 `persistence/` 加载和写回，只对真实转换执行写入；持久化侧用加载时的版本或锁保护并发，事务仍由请求依赖管理。Pydantic 和 SQLAlchemy 不进入 `Order`，释放预留也不写进 `cancel()`。
 
 ## 布局与测试
 
-- 库 MUST 用 src 布局。服务 SHOULD 用 src 布局，这是团队约定，理由：避免误导入开发副本，测试导入也更稳定，与 PyPA 列出的收益一致（[src layout vs flat layout](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/)）；代价是必须可编辑安装：实测 uv 0.11.12 的项目默认如此，包从 `src/` 导入而不是 site-packages 里的副本。官方模板用扁平 `app/`，属可接受的既有形态，不为此迁移存量项目。
-- 测试放独立 `tests/` 并按领域镜像；SHOULD 固定 pytest 的 `--import-mode=importlib`：实测默认模式下两个子目录里的同名测试文件会报 `import file mismatch`，importlib 模式通过（[pytest goodpractices](https://docs.pytest.org/en/stable/explanation/goodpractices.html)）。用例怎么写见[验证指南](verification.md)。
-
-## 无 Web 框架的 asyncio 服务
-
-同一结构照用，把“路由”换成“入口”：入口层（WebSocket 处理器、队列消费者）→ 编排（`service`）→ 提供方与适配器（`providers/`、外部系统的客户端），模型与 schemas 仍各自成文件，`main.py` 负责装配与生命周期。连接、任务与取消的生命周期见 [asyncio](asyncio.md)。
+库 MUST 使用 `src` 布局，服务 SHOULD 使用 `src` 布局（团队默认；见 [PyPA](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/)），用 editable 安装，避免测试误导入开发副本。存量应用能清楚表达职责就不强迁。测试放独立 `tests/` 并按业务包镜像；SHOULD 固定 `--import-mode=importlib`，避免默认模式下的同名文件冲突，详见[验证指南](verification.md)。多包 monorepo 见 [多单元组织](../../../yx-project-init/references/monorepo.md)。
